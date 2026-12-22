@@ -15,7 +15,7 @@
 [![零儲存](https://img.shields.io/badge/storage-zero-informational?style=flat-square)](https://keykeyweb.pages.dev/)
 [![五種粵拼](https://img.shields.io/badge/schemes-5-blueviolet?style=flat-square)](https://keykeyweb.pages.dev/)
 
-[文化傳承](#文化傳承守護粵語我手寫我口) · [功能](#功能) · [三種模式](#三種模式) · [快捷鍵](#快捷鍵) · [私隱](#私隱) · [上游](#上游) · [作者與授權](#作者與授權) · [本地預覽](#本地預覽)
+[文化傳承](#文化傳承守護粵語我手寫我口) · [介面預覽](#介面預覽) · [功能](#功能) · [三種模式](#三種模式) · [快捷鍵](#快捷鍵) · [私隱](#私隱) · [上游](#上游) · [作者與授權](#作者與授權) · [本地預覽](#本地預覽)
 
 </div>
 
@@ -56,6 +56,31 @@ KeyKey 網頁版想守住「我手寫我口」：打開瀏覽器，打粵拼，�
 - **五種粵拼，一個頁面**：新耶魯、耶魯、劉錫祥、教院、粵拼；另有新耶魯同鬆馳粵拼兩種查表模式。
 - **手機都用得**：候選列釘喺軟鍵盤上方，5 欄 × 2 行，每粒掣至少 44px，單手都㩒得到。
 - **自訂 `.cin`**：手上有慣用碼表？匯入即用，只喺今次開頁有效，檔案唔會上傳。
+
+## 介面預覽
+
+以下截圖直接擷取自本地執行嘅網頁版：桌面 1280px 闊、手機 390px 闊，示範智慧粵語嘅完整拼音同簡拼。
+
+<p align="center">
+  <img src="assets/preview/smart-neihou-desktop.png" alt="桌面版智慧粵語打 neihou：組字預覽顯示「你好」，候選第一項係「你好」" width="100%" />
+</p>
+<p align="center">
+  <sub><strong>智慧粵語整句：</strong>打 <code>neihou</code>，組字預覽即時顯示「你好」，第一候選就係完整句子，唔使逐個字揀。</sub>
+</p>
+
+<p align="center">
+  <img src="assets/preview/smart-mgs-desktop.png" alt="桌面版智慧粵語簡拼打 mgs：候選第一項係「唔該晒」" width="100%" />
+</p>
+<p align="center">
+  <sub><strong>簡拼：</strong>打 <code>mgs</code> 就出「唔該晒」。簡拼預設開，打詞語每個音節嘅初聲字母就得。</sub>
+</p>
+
+<p align="center">
+  <img src="assets/preview/smart-neihou-mobile.png" alt="手機版 390px 闊：輸入碼、組字預覽同候選列集中喺同一區，候選 5 欄 × 2 行" width="320" />
+</p>
+<p align="center">
+  <sub><strong>手機版面：</strong>390px 闊嘅畫面，輸入碼、組字預覽同候選列集中喺同一區；候選 5 欄 × 2 行，每粒掣至少 44px，單手都㩒得到。</sub>
+</p>
 
 ## 功能
 

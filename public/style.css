@@ -25,9 +25,18 @@ body { margin: 0; background: var(--surface); color: var(--text); }
 button, input, textarea, select { font: inherit; }
 button { cursor: pointer; border: 1px solid var(--line); background: var(--surface); color: var(--text); padding: 8px 16px; border-radius: 8px; min-height: 44px; }
 button:hover { background: var(--inset); }
-button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible, .github-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .layout { width: min(100% - 32px, 960px); margin: 0 auto; padding: 32px 0 48px; }
+/* The GitHub link shares the title row and keeps its own 44px target, so it never squeezes the
+   supporting text below. */
 header { margin-bottom: 32px; }
+.header-title { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.header-title h1 { min-width: 0; }
+header .attribution { margin-top: 4px; }
+header .subtle a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.github-link { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 8px; color: var(--text); }
+.github-link:hover { background: var(--inset); }
+.github-link svg { width: 24px; height: 24px; fill: currentColor; }
 h1 { font-size: clamp(1.7rem, 4vw, 2.25rem); line-height: 1.2; letter-spacing: -.02em; margin: 8px 0; }
 p { margin: 0; }
 .eyebrow { font-size: .875rem; font-weight: 600; }
@@ -97,8 +106,11 @@ footer a { color: inherit; text-decoration: underline; }
   .layout { width: min(100% - 24px, 960px); padding: 16px 0 24px; }
   header { margin-bottom: 16px; }
   .eyebrow { display: none; }
+  .header-title { gap: 12px; }
   h1 { font-size: 1.3rem; margin: 0; }
   header .subtle { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .8125rem; }
+  /* The credit wraps instead of truncating, so the upstream attribution stays readable on a phone. */
+  header .attribution { overflow: visible; white-space: normal; text-overflow: clip; }
   .workspace { padding-top: 16px; }
   .toolbar { margin-bottom: 12px; gap: 8px; }
   .modes { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }

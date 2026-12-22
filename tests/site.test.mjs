@@ -123,6 +123,20 @@ test('the tap guard, paging window and hover fallback are wired', async () => {
   assert.equal(css.indexOf('@supports', hoverIndex), -1, 'no @supports refinement follows the hover rule');
 });
 
+test('the header credits upstream and links to the project on GitHub', async () => {
+  const html = await readFile(publicFile('index.html'), 'utf8');
+  const header = html.slice(html.indexOf('<header>'), html.indexOf('</header>'));
+  // The upstream credit follows the local-processing line and links to the desktop project.
+  assert.match(header,
+    /全部喺你部機處理：唔會上傳，亦唔會儲存你打過嘅字。\s*<\/p>\s*<p class="subtle attribution">碼表、詞庫同整句引擎源自<a href="https:\/\/github\.com\/keithligh\/KeyKeyWin">桌上版 KeyKeyWin<\/a>（MIT，Keith Li）。<\/p>/);
+  // The repository link is an inline SVG with an accessible name and no external asset.
+  const repoLink = /<a\b[^>]*href="https:\/\/github\.com\/unclehkton\/KeyKeyWin_Web"[^>]*>/.exec(header);
+  assert.ok(repoLink, 'the header links to KeyKeyWin_Web on GitHub');
+  assert.match(repoLink[0], /aria-label="[^"]+"/);
+  assert.match(header, /<svg[^>]*aria-hidden="true"[\s\S]*?<\/svg>/, 'the icon is an inline SVG');
+  assert.doesNotMatch(header, /<img\b|https:\/\/[^"']+\.(png|jpe?g|gif|svg|css|js)/i);
+});
+
 test('the published site keeps nothing in local storage', async () => {
   const html = await readFile(publicFile('index.html'), 'utf8');
   const headers = await readFile(publicFile('_headers'), 'utf8');
