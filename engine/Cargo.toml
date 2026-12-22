@@ -1,0 +1,32 @@
+[package]
+name = "keykey-smartcantonese-web"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+description = "KeyKeyWeb Phase 2: the upstream KeyKeyWin SmartCantonese engine built for wasm32 with an in-memory web lexicon"
+
+[lib]
+name = "keykey_smartcantonese_web"
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "weblex"
+path = "src/bin/weblex.rs"
+
+[[bin]]
+name = "harness"
+path = "src/bin/harness.rs"
+
+# The Cantonese engine itself is upstream code with zero dependencies. The single extra crate is a
+# pure-Rust Brotli decompressor (BSD-3-Clause / MIT), used only to unpack the lexicon inside the
+# wasm module so the site does not depend on server-side content coding.
+[dependencies]
+brotli-decompressor = { version = "6.4.2", default-features = false, features = ["std"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

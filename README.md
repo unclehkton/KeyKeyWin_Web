@@ -1,0 +1,187 @@
+<div align="center">
+
+# KeyKey 網頁輸入法
+
+**打好字，複製就得。**
+
+免安裝嘅粵語輸入法。開網頁即打，智慧粵語整句、新耶魯、鬆馳粵拼同場切換；全部喺你部機完成，唔上傳、唔會儲存你打過嘅字。
+
+### [立即試用 · keykeyweb.pages.dev →](https://keykeyweb.pages.dev/)
+
+[![MIT](https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square)](./LICENSE)
+[![上游 v1.0.21](https://img.shields.io/badge/upstream-v1.0.21-4D6BFE?style=flat-square)](https://github.com/keithligh/KeyKeyWin/releases/tag/v1.0.21)
+[![免安裝](https://img.shields.io/badge/install-none-brightgreen?style=flat-square)](https://keykeyweb.pages.dev/)
+[![全本地](https://img.shields.io/badge/privacy-local--only-success?style=flat-square)](https://keykeyweb.pages.dev/)
+[![零儲存](https://img.shields.io/badge/storage-zero-informational?style=flat-square)](https://keykeyweb.pages.dev/)
+[![五種粵拼](https://img.shields.io/badge/schemes-5-blueviolet?style=flat-square)](https://keykeyweb.pages.dev/)
+
+[文化傳承](#文化傳承守護粵語我手寫我口) · [功能](#功能) · [三種模式](#三種模式) · [快捷鍵](#快捷鍵) · [私隱](#私隱) · [上游](#上游) · [作者與授權](#作者與授權) · [本地預覽](#本地預覽)
+
+</div>
+
+---
+
+## 開網頁，就打得
+
+圖書館、網吧、公司後備機、朋友部電腦，想打幾隻粵語字，唔想裝輸入法、唔想登入、唔想留低個人紀錄。開個網址，打字母、揀字、㩒「複製」，就貼得去 WhatsApp、Word、電郵或者任何輸入框。
+
+用完閂頁，部機唔會多咗個程式；網站亦唔會留低你打過嘅字。
+
+KeyKey 網頁輸入法將桌面版 KeyKeyWin 嘅粵語引擎搬上瀏覽器。你可以喺同一個頁面用**智慧粵語**打完整句子，或者用**新耶魯**、**鬆馳粵拼**逐字查表。所有輸入、候選同今次開頁嘅選字記憶，都只留喺瀏覽器記憶體。
+
+粵語係講嘅語言，亦係寫嘅語言。KeyKey 想令「我手寫我口」喺任何一部電腦、任何一個瀏覽器都做得到，唔使為咗打幾隻字而裝一套輸入法。
+
+### 三步就用得
+
+1. **開 [keykeyweb.pages.dev](https://keykeyweb.pages.dev/)**：唔使下載、唔使裝 app、唔使開戶。
+2. **打字母、揀字**：1–9、0 揀候選；Space 或 Enter 出當頁第一個。智慧粵語會直接出整句。
+3. **㩒「複製文字」**：貼去任何地方。複製失敗時會自動全選，畀你手動複製。
+
+> 第一次用智慧粵語要下載詞庫，載入期間可以即刻切去新耶魯或鬆馳粵拼打字。
+
+## 文化傳承：守護粵語，我手寫我口
+
+粵語唔止用嚟講，亦用嚟寫。香港人每日講「唔該晒」、「喺邊度」、「屋企」、「傾偈」，呢啲字句就係生活本身。但好多輸入法嘅預設詞庫以書面語為主；想寫返自己把口講嘅話，就要逐隻字搵、逐隻字改，寫寫吓就自然變成「謝謝」、「在哪裡」、「家裡」、「聊天」。
+
+KeyKey 網頁版想守住「我手寫我口」：打開瀏覽器，打粵拼，智慧粵語會用整句 Viterbi 引擎揀返最似嘅字，`mgs` 直接出「唔該晒」；「喺邊度」、「屋企」、「傾偈」呢類日常講法，都可以照住把口寫，唔使先轉做書面語。
+
+語言要有人寫，先會留得低。呢個網頁版承接上游 KeyKeyWin 嘅初心：以粵語輸入為先，唔要求用家先裝一套新嘅輸入法。開一條網址，無論喺圖書館、網吧、公司後備機定朋友部電腦，都可以用香港人慣用嘅講法寫低想法。每一次打出完整嘅粵語句子，都係將呢種書寫習慣傳落去。
+
+## 為何選擇 KeyKey 網頁版
+
+- **免安裝，免權限**：唔使裝 app、系統輸入法或瀏覽器擴充功能；唔使管理員權限，亦唔使登入。
+- **公用電腦都安心**：唔會用 cookie、localStorage、sessionStorage、IndexedDB 或任何本機儲存去保存你打過嘅字；關頁或 reload 即忘，選字記憶都唔會留低。
+- **你打嘅字唔會離開部機**：輸入、候選、解碼全部喺瀏覽器內完成，唔會上傳去任何伺服器，亦冇 analytics 或 telemetry。
+- **一句一句咁打**：智慧粵語用 Viterbi 揀最似嘅整句，打 `neihou` 直接出「你好」，唔使逐個字揀。
+- **五種粵拼，一個頁面**：新耶魯、耶魯、劉錫祥、教院、粵拼；另有新耶魯同鬆馳粵拼兩種查表模式。
+- **手機都用得**：候選列釘喺軟鍵盤上方，5 欄 × 2 行，每粒掣至少 44px，單手都㩒得到。
+- **自訂 `.cin`**：手上有慣用碼表？匯入即用，只喺今次開頁有效，檔案唔會上傳。
+
+## 功能
+
+### 智慧粵語：打一句，出整句
+
+智慧粵語唔係逐個字查表。你連續打粵拼，引擎會用 Viterbi 揀最似嘅完整句子，所以 `neihou`（新耶魯）或者 `nei5hou2`（粵拼）會直接出「你好」，同時列出分段候選。
+
+- **五套拼音方案**：新耶魯（預設）、耶魯、劉錫祥、教院、粵拼。
+- **簡拼預設開**：打詞語每個音節嘅初聲字母就得（以下例子用新耶魯方案），例如 `mgs` →「唔該晒」、`jhy` →「張學友」、`gdw` →「廣東話」。打完整拼音時，候選次序不變；唔鍾意可以喺上方閂咗佢。
+- **整句優先**：組字期間，候選會即時更新，整句候選排第一，之後先係分段候選。
+- **彈性修改**：Backspace 拆一個音節再重組，Esc 清走組字，Shift+Enter 出返原始輸入碼。
+- **載入唔鎖介面**：詞庫喺背景載入；未載入完都可以先用新耶魯或鬆馳粵拼。
+
+### 新耶魯：貼近香港日常嘅單字碼表
+
+新耶魯係跨習慣嘅香港粵語單字碼表，融合耶魯、劉錫祥、傳統香港人名地名、教院同廣東拼音，並將粵拼排最後。想逐字精準揀字、或者慣用新耶魯，就揀呢個模式。
+
+### 鬆馳粵拼：容許常見懶音拼法
+
+鬆馳粵拼由 Keith Li 整理，接受多種常見廣東話懶音變體。打慣寬鬆拼法嘅話，唔使刻意矯正讀音。
+
+### 自訂 `.cin`：你嘅碼表，即匯即用
+
+喺「私隱及自訂輸入法」入面揀 `.cin` 檔，就會新增一個自訂模式並自動切過去。支援 UTF-8、UTF-16 同 Big5，最多 25 MiB；匯入後即時生效，只喺今次開頁有效，唔會上傳，亦唔會寫入任何本機儲存。
+
+### 手機版面：候選永遠喺手指附近
+
+手機或者觸控裝置上，輸入碼欄、候選字同翻頁掣會組成橫額，釘喺可視區底部、軟鍵盤上方。候選排 5 欄 × 2 行，每粒掣至少 44px；聚焦輸入碼欄會自動捲到可見位置。建議用手機嘅英文鍵盤，喺「目前輸入碼」欄打字母。
+
+### 複製、貼上，就係咁簡單
+
+打完之後㩒「複製文字」，跟住去任何 app 貼上。Clipboard API 唔可用時，網站會全選文字，提示你按 Ctrl+C（Mac：⌘C）或者長按複製；複製空文字唔會覆寫你原本嘅剪貼簿。清除全文會先問你確認。
+
+## 三種模式
+
+| 模式 | 輸入方式 | 啱咩情況 | 拼音方案 | 簡拼 | 自訂 `.cin` |
+| :--- | :--- | :--- | :--- | :---: | :--- |
+| **智慧粵語**（預設） | Viterbi 整句 | 想快打完整句子 | 新耶魯／耶魯／劉錫祥／教院／粵拼 | 預設開 | — |
+| **新耶魯** | 單字查表 | 慣用新耶魯、想逐字揀 | 新耶魯 | 不適用 | — |
+| **鬆馳粵拼** | 單字查表 | 慣用寬鬆拼法、常見懶音 | 鬆馳粵拼 | 不適用 | — |
+
+自訂 `.cin` 唔係新耶魯或鬆馳粵拼嘅內建功能。你匯入碼表之後，網站會另加一個獨立嘅查表模式，同上述三種模式並列；切去嗰個模式就用你嘅碼表，切返其餘模式就用返內建碼表。
+
+按 `Ctrl + \` 或者打字區上方嘅模式掣切換。所有內建模式都有今次開頁限定嘅選字記憶：同一個輸入碼揀過嘅字，之後會排前啲；reload 或關頁即忘。自訂碼表唔參與學習，亦唔會讀到內建模式嘅選字次序。
+
+## 快捷鍵
+
+| 快捷鍵 | 作用 |
+| :--- | :--- |
+| `Ctrl + \` | 循環切換智慧粵語、新耶魯、鬆馳粵拼（有自訂碼表亦會輪到） |
+| `A–Z` | 喺文字框打輸入碼；手機可以喺「目前輸入碼」欄打 |
+| `1–9`、`0` | 組字時揀當頁第 1–10 個候選 |
+| `Space`／`Enter` | 出當頁第一個候選；智慧粵語先出整句 |
+| `Shift + Enter` | 智慧粵語：出返原始輸入碼，唔轉字 |
+| `Backspace` | 查表模式刪一個字母；智慧粵語拆一個音節再重組 |
+| `Esc` | 清走目前組字（唔會清除已打好嘅文字） |
+| `,`／`PageUp` | 上一頁候選 |
+| `.`／`/`／`PageDown` | 下一頁候選 |
+
+查表模式冇候選字時，`Space`／`Enter` 會保留輸入碼，唔會靜默刪走；請用 `Backspace` 修改。快捷鍵只喺組字或對應模式有作用，平時打字唔會攔截你嘅標點同數字。
+
+## 私隱
+
+- **全本地處理**：輸入、組字、候選同整句解碼全部喺瀏覽器內完成，唔會將你打嘅字送去任何伺服器。
+- **零儲存**：網站唔會用 cookie、localStorage、sessionStorage、IndexedDB 或任何本機儲存去保存你打過嘅字、候選或選字紀錄。
+- **關頁即忘**：選字記憶只係今次開頁嘅臨時紀錄，只留喺瀏覽器記憶體；reload 或關頁即刻重置，唔會跨分頁、跨裝置同步，公用電腦都冇痕跡。
+- **冇追蹤**：冇 analytics、telemetry、廣告、外部字體或社交媒體追蹤碼。除咗下載網站自身嘅 HTML、CSS、JS、碼表同詞庫，冇其他網絡請求。
+- **自訂碼表唔上傳**：匯入嘅 `.cin` 只喺今次開頁嘅記憶體使用，唔會上傳，亦唔會寫入本機儲存。
+- **剪貼簿提示**：複製咗嘅文字仍然會留喺系統剪貼簿；喺公用電腦用完，記得清一清。
+
+## 上游
+
+KeyKey 網頁輸入法建基於 [keithligh/KeyKeyWin](https://github.com/keithligh/KeyKeyWin)（MIT，© Keith Li）。智慧粵語嘅 Viterbi 引擎、粵語詞庫、新耶魯同鬆馳粵拼碼表，以及粵語讀音語料都源自上游；網頁版加上瀏覽器介面、Worker 同 WebAssembly 包裝，冇另寫一個引擎。
+
+| 項目 | 資料 |
+| :--- | :--- |
+| 參照版本 | KeyKeyWin `v1.0.21`（2026-12-21 release，commit [`396e756`](https://github.com/keithligh/KeyKeyWin/commit/396e75635e871be6e123c6919c6ee4f672fcd0eb)） |
+| 桌面版 | [KeyKeyWin for Windows 11](https://github.com/keithligh/KeyKeyWin)（Windows 系統輸入法） |
+| macOS 版 | [KeyKeyMac](https://github.com/keithligh/KeyKeyMac)（macOS 原生輸入法） |
+| 授權 | 上游程式碼、碼表同詞庫採 MIT（© Keith Li）；新耶魯改編資料同部分語料另有 CC BY 4.0／CC0 鳴謝 |
+| 本網頁版授權 | MIT（見 [LICENSE](./LICENSE)） |
+| 完整鳴謝 | [授權與鳴謝](https://keykeyweb.pages.dev/attribution.html) |
+
+> **非官方**：本專案係獨立嘅網頁版，唔係 KeyKeyWin、KeyKeyMac 或 NewYale 官方產品，亦同佢哋冇隸屬、認可或贊助關係。
+
+想用桌面版？Windows 11 可以用 KeyKeyWin；macOS 可以用 KeyKeyMac。桌面版係系統輸入法，有跨程式共用嘅個人詞庫同更多輸入法選項；網頁版就主打免安裝、全本地同零儲存。
+
+## 本地預覽
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1 --directory public
+```
+
+開 `http://127.0.0.1:8000/`。要用 HTTP 開頁；直接 `file://` 會令模組同碼表 fetch 失敗。
+
+想跑測試（Node.js 22.7 或以上，冇 npm dependency，唔使 `npm install`）：
+
+```sh
+node --test
+node scripts/check-size.mjs
+```
+
+`node --test` 會跑網站、碼表、智慧粵語引擎同零儲存檢查；`check-size.mjs` 檢查 `public/` 有冇超出 25 MiB 體積上限。
+
+## 支持
+
+覺得好用，最實際嘅支持係分享俾身邊要打粵語嘅朋友。想支持上游，可以去 [KeyKeyWin](https://github.com/keithligh/KeyKeyWin) 或 [KeyKeyMac](https://github.com/keithligh/KeyKeyMac) 畀個 Star。
+
+## 作者與授權
+
+### 上游原文引述
+
+以下文字係上游 KeyKeyWin README 嘅原文，引述以保留原作者署名：
+
+> KeyKeyWin 由 **Keith Li** 創作，歡迎於 [LinkedIn](https://www.linkedin.com/in/keithlihk/) 或 [keithli.com](https://keithli.com) 追蹤我。
+>
+> *KeyKeyWin created by Keith Li, follow me on [LinkedIn](https://www.linkedin.com/in/keithlihk/) or [keithli.com](https://keithli.com).*
+
+> KeyKeyWin 以 MIT 開源授權釋出，衷心期望它能陪伴用家與開發者走過未來二十年甚至更長的日子。誠摯歡迎各位開發者研究、改編或 Fork 本專案。若你以此為基礎建立分支或衍生作品，除了依 MIT 條款保留 [LICENSE.txt](https://github.com/keithligh/KeyKeyWin/blob/396e75635e871be6e123c6919c6ee4f672fcd0eb/LICENSE.txt) 外，若能一併保留上述原作者署名，將非常感激。
+
+### 本網頁版
+
+本網頁版嘅 repo 叫 `KeyKeyWin_Web`，本身以 MIT 授權釋出；授權全文見 repo 根目錄嘅 [LICENSE](./LICENSE)。呢個 LICENSE 保留咗上游 Keith Li 嘅版權行，亦加咗本網頁版嘅版權行。
+
+上游嘅授權條款：所有 KeyKeyWin 原始碼均以 MIT 授權釋出，所有編譯詞庫均嚴格採用相容的寬鬆授權純文字資料集（MIT、CC0-1.0、CC-BY-4.0、Apache-2.0；零 BSD-3-Clause）；完整上游出處與 SHA-256 校驗紀錄請參閱上游 [THIRD_PARTY_NOTICES.md](https://github.com/keithligh/KeyKeyWin/blob/396e75635e871be6e123c6919c6ee4f672fcd0eb/THIRD_PARTY_NOTICES.md)。
+
+本網頁版嘅上游程式碼、碼表同詞庫採 MIT（© Keith Li）；新耶魯改編資料同部分語料另有 CC BY 4.0／CC0 鳴謝。完整版本、SHA-256 同授權全文見[授權與鳴謝](https://keykeyweb.pages.dev/attribution.html)。
+
+本專案係獨立嘅網頁版，唔係 KeyKeyWin、KeyKeyMac 或 NewYale 官方產品，亦同佢哋冇隸屬、認可或贊助關係。

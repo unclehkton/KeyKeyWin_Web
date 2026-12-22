@@ -1,0 +1,25 @@
+// Strings for the candidate area's empty state, kept pure so the visible text and the
+// screen-reader announcement cannot drift apart. A failed table load in particular must
+// read the same in both places.
+export function emptyMessages({ composition, hasIndex, failed }) {
+  if (!composition) return { visual: '打字母後會顯示候選字', announcement: '打字母後會顯示候選字。' };
+  if (hasIndex) return { visual: '冇候選字', announcement: '冇候選字，可用 Backspace 修改。' };
+  if (failed) {
+    const message = '碼表載入失敗，請重新揀輸入法或喺上面直接打字';
+    return { visual: message, announcement: message };
+  }
+  return { visual: '等待碼表載入…', announcement: '等待碼表載入…' };
+}
+
+// The same three states for the SmartCantonese mode, where the engine loads in the background and
+// the user can keep typing (or switch mode) meanwhile.
+export function smartMessages({ composition, ready, failed }) {
+  if (!ready) {
+    return failed
+      ? { visual: '智慧粵語載入失敗，可切去新耶魯或鬆馳粵拼', announcement: '智慧粵語載入失敗，可切去新耶魯或鬆馳粵拼。' }
+      : { visual: '智慧粵語載入中…（可切去新耶魯或鬆馳粵拼即打）', announcement: '智慧粵語載入中，可以切去新耶魯或鬆馳粵拼即打。' };
+  }
+  if (!composition) return { visual: '打字母後會顯示候選字', announcement: '打字母後會顯示候選字。' };
+  return { visual: '冇候選字', announcement: '冇候選字，可用 Backspace 修改。' };
+}
+

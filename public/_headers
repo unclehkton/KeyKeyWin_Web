@@ -1,0 +1,22 @@
+# The page keeps nothing on the device: no localStorage, IndexedDB, cookies or caches, and
+# no uploads. The policy below needs no storage or network exception, so the strict
+# default-src 'self' / connect-src 'self' set stays as-is.
+#
+# That promise covers the user's data, not the browser's HTTP cache: the engine and lexicon are
+# ordinary static files, so the browser may store and revalidate them like any other download.
+# What is never written anywhere is what the user types, and no request carries it off the device.
+# The difference is in the payload, not in the transport.
+#
+# 'wasm-unsafe-eval' is the minimum addition the SmartCantonese mode needs: Chrome refuses to
+# compile a WebAssembly module under script-src 'self' without it. It does not permit eval() or
+# new Function() for JavaScript, only wasm compilation. The engine runs in a same-origin worker,
+# so worker-src is pinned to 'self' too.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+
+# The lexicon is one opaque Brotli payload and the wasm module decompresses it. The edge must hand
+# over the bytes untouched, so the extension carries no compression meaning and the type is pinned.
+/data/smartcantonese.lex
+  Content-Type: application/octet-stream

@@ -1,0 +1,159 @@
+// Main-thread client for the SmartCantonese Web Worker.
+//
+// The worker owns the engine state; this module only serialises operations and reports the state
+// snapshots it gets back, so the caller can render. A failed load is reported once and the caller
+// falls back to the table-driven modes.
+//
+// Every operation is tagged with an epoch and a per-operation sequence number, and the worker
+// echoes both on the snapshot it sends back. The epoch drops snapshots from before a scheme
+// change or a clear: that state belongs to a composition the user abandoned, and letting it
+// through would show another scheme's candidates or replay a commit the clear meant to cancel.
+// The sequence drops a snapshot that was overtaken by a newer operation, so a slow reply cannot
+// roll the composition back under a key the user already typed (and leave the candidate indexes
+// pointing at the Worker's older list). A stale snapshot's commit is still delivered, because it
+// is a delta in operation order, not state to render.
+
+export const SMART_SCHEMES = [
+  ['newyale', '新耶魯'],
+  ['yale', '耶魯'],
+  ['sidneylau', '劉錫祥'],
+  ['eduhk', '教院'],
+  ['jyutping', '粵拼'],
+];
+
+const DEFAULT_SCHEME = 'newyale';
+
+export function createSmartClient(options = {}) {
+  const onStatus = typeof options.onStatus === 'function' ? options.onStatus : () => {};
+  const onReady = typeof options.onReady === 'function' ? options.onReady : () => {};
+  const onState = typeof options.onState === 'function' ? options.onState : () => {};
+  const onError = typeof options.onError === 'function' ? options.onError : () => {};
+  const asError = cause => (cause instanceof Error ? cause : new Error(String(cause)));
+
+  let worker;
+  try {
+    worker = new Worker(new URL('./smartcantonese.worker.js', import.meta.url));
+  } catch (cause) {
+    // No worker at all: an old browser, or a policy that blocks it. The client is permanently
+    // failed, every operation is a no-op, and the cause is reported once asynchronously so the
+    // caller's handlers are already wired when it runs.
+    queueMicrotask(() => onError(asError(cause)));
+    return {
+      supported: false,
+      failed: true,
+      ready: false,
+      scheme: DEFAULT_SCHEME,
+      abbreviations: true,
+      setScheme() {}, setAbbreviations() {}, feed() {}, backspace() {}, clear() {},
+      select() {}, commit() {}, dispose() {}, fail() {},
+    };
+  }
+
+  let ready = false;
+  let failed = false;
+  let disposed = false;
+  let scheme = DEFAULT_SCHEME;
+  let requested = DEFAULT_SCHEME;
+  // Experimental initial abbreviations (`@CI:`, e.g. `mgs`). The page defaults them on; the
+  // engine's desktop default is off. Toggling only re-decodes, so it must not restart the epoch.
+  let abbreviations = true;
+  let epoch = 0;
+  // The sequence of the last operation posted. A snapshot at an older sequence is state the
+  // caller has already moved past.
+  let sequence = 0;
+
+  // Drop the worker and its handlers, so no event already queued on it can do anything after a
+  // failure or a dispose.
+  const silence = () => {
+    worker.onmessage = null;
+    worker.onerror = null;
+    worker.terminate();
+  };
+
+  const fail = cause => {
+    if (failed || disposed) return;
+    failed = true;
+    ready = false;
+    silence();
+    onError(asError(cause));
+  };
+
+  const post = message => {
+    if (!ready || failed || disposed) return null;
+    sequence += 1;
+    worker.postMessage({ ...message, epoch, seq: sequence });
+    return sequence;
+  };
+
+  worker.onmessage = event => {
+    const message = event.data;
+    if (message.type === 'status') onStatus(message.phase);
+    else if (message.type === 'ready') {
+      // Reset the worker onto the scheme the user asked for before announcing readiness, so a
+      // keystroke that lands right after `onReady` meets a fresh composition.
+      ready = true;
+      scheme = requested;
+      epoch += 1;
+      post({ type: 'reset', scheme, abbreviations });
+      onReady(message);
+    } else if (message.type === 'state') {
+      // An abandoned epoch is dropped whole, commits included: the clear or scheme change that
+      // bumped the epoch cancelled them. Within the live epoch, state older than the latest
+      // operation is not rendered, but a commit it carries is still in operation order, so the
+      // caller receives that message marked stale.
+      if (message.epoch !== epoch) return;
+      const stale = message.seq !== sequence;
+      if (!stale || message.commit) onState({ ...message, stale });
+    } else if (message.type === 'error') fail(new Error(message.message));
+  };
+  worker.onerror = event => fail(new Error(event.message || '智慧粵語 worker 載入失敗'));
+
+  return {
+    supported: true,
+    get ready() { return ready; },
+    get failed() { return failed; },
+    get scheme() { return scheme; },
+    get abbreviations() { return abbreviations; },
+    setScheme(next) {
+      if (!SMART_SCHEMES.some(([id]) => id === next)) return;
+      requested = next;
+      if (!ready) return; // The reset on `ready` picks the request up.
+      scheme = next;
+      epoch += 1; // Snapshots for the old scheme are stale now.
+      post({ type: 'reset', scheme: next, abbreviations });
+    },
+    // No epoch change: the worker re-decodes the live composition, so in-flight snapshots still
+    // belong to it. Before `ready`, the reset that follows readiness carries the setting.
+    setAbbreviations(next) {
+      abbreviations = Boolean(next);
+      if (!ready) return;
+      post({ type: 'abbreviations', enabled: abbreviations });
+    },
+    feed(char) {
+      if (typeof char !== 'string' || char.length === 0) return;
+      post({ type: 'key', cp: char.codePointAt(0) });
+    },
+    backspace() { post({ type: 'backspace' }); },
+    clear() {
+      epoch += 1; // Anything still in flight belongs to the composition being dropped.
+      post({ type: 'clear' });
+    },
+    // `version` is the snapshot sequence the displayed candidate list came from, and `value` is
+    // the character the button showed. The worker uses `value` when its table has moved on, so a
+    // click can never read an old position against a new list.
+    select(index, version, value) {
+      const message = { type: 'select', index };
+      if (version !== undefined) message.version = version;
+      if (typeof value === 'string') message.value = value;
+      return post(message);
+    },
+    commit(raw = false) { return post({ type: 'commit', raw }); },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      ready = false;
+      silence();
+    },
+    fail,
+  };
+}

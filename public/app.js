@@ -1,0 +1,871 @@
+import { loadCinFile } from './import.js';
+import { createIndex, queryCandidates, step } from './core.js';
+import { createSessionLearning } from './session.js';
+import { createSmartClient, SMART_SCHEMES } from './smart.js';
+import {
+  interpretCodeInput, createTapGuard, settleDeferredInput,
+  compositionStart, compositionConsume, compositionEnd, compositionSettle, IDLE_COMPOSITION,
+} from './code-input.js';
+import { emptyMessages, smartMessages } from './messages.js';
+
+const modes = [
+  ['smart', '智慧粵語'], ['newyale', '新耶魯'], ['relaxhk', '鬆馳粵拼'],
+];
+const $ = id => document.getElementById(id);
+const editor = $('editor');
+const code = $('code');
+const candidatesElement = $('candidates');
+// Session-only minor learning: counts live in this page's memory and reset on reload.
+// Nothing is stored on the device, so a shared computer keeps no trace.
+const learning = createSessionLearning();
+const cache = new Map();
+let mode = 'smart';
+let index = null;
+let state = { composition: '', page: 0 };
+let request = 0;
+let feedbackTimer;
+let lastInput = editor;
+
+// SmartCantonese runs in a Web Worker: the wasm module decompresses the lexicon in its own memory
+// and decodes every keystroke there, so the main thread only moves DOM nodes. `smartState` mirrors
+// the last snapshot the worker sent and `state.composition` mirrors the romanisation being
+// composed, so a delta typed into the code field can be applied exactly once.
+const SMART_STATUS = {
+  fetch: '下載智慧粵語引擎…',
+  download: '下載智慧粵語詞庫…',
+  compile: '編譯智慧粵語引擎…',
+  decompress: '解壓智慧粵語詞庫…',
+};
+let smartState = { text: '', preedit: '', incomplete: false, candidates: [], seq: null };
+// The candidate list as it is actually painted: the snapshot sequence it came from and the full
+// list. A Worker reply can land while a finger holds a button, updating smartState without a
+// render; a click or digit must then refer to what the user can see, not to the newer unseen list.
+let rendered = { version: null, candidates: [] };
+let smartFailed = null;
+// Printable keys pressed while a SmartCantonese commit is in flight, in the order they were
+// pressed. Each entry waits for the sequence of the commit it must follow, so the commit's text
+// lands first and its punctuation follows it, even when a second commit is already in flight:
+// "!" then "?" after a composition reads "你!?" rather than the punctuation racing ahead.
+let afterCommit = [];
+// The sequence of the latest commit posted but not yet answered. Text pressed while it is in
+// flight queues behind that commit instead of inserting into the editor ahead of it.
+let pendingCommit = null;
+// The sequence of a select posted but not yet answered. A select spends the composition at once,
+// so a second digit inside this window is not a new selection and must be dropped.
+let pendingSelect = null;
+// The code field text a candidate tap or digit selection already spent. A mobile IME can restore
+// that text (often with a trailing space) after the click; without this latch the restored text
+// would be diffed against the empty composition and fed back into the engine.
+let spentField = null;
+let spentFieldTimer;
+// A Worker snapshot arrived while a finger was holding a candidate button. The snapshot is
+// already applied to the state, but rebuilding the list now would replace the button under the
+// finger before its click lands, so the render waits for the tap to finish.
+let smartRenderPending = false;
+const smart = createSmartClient({
+  onStatus(phase) {
+    if (mode === 'smart') $('loading').textContent = SMART_STATUS[phase] ?? '載入智慧粵語…';
+  },
+  onReady() {
+    if (mode === 'smart') {
+      $('loading').textContent = '';
+      renderSmart();
+    }
+  },
+  onState: applySmartState,
+  onError(error) {
+    smartFailed = error.message;
+    // A trapped engine cannot be trusted, so drop the composition and candidates it left behind:
+    // keeping them would show stale text and let a click select from a dead list.
+    smartState = { text: '', preedit: '', incomplete: false, candidates: [], seq: null };
+    if (mode === 'smart') {
+      state = { composition: '', page: 0 };
+      afterCommit = [];
+      pendingCommit = null;
+      pendingSelect = null;
+      clearSpentField();
+      consumeCodeField();
+      $('loading').textContent = `智慧粵語載入失敗：${error.message}。可改用新耶魯或鬆馳粵拼。`;
+      render();
+    }
+  },
+});
+
+// The code field's IME bookkeeping (see code-input.js): `composing` is true while the IME owns
+// the field, and `stale` is the latch that swallows the late events of a composition that a
+// candidate tap, a mode switch or a clear already consumed.
+let ime = IDLE_COMPOSITION;
+// The latch outlives compositionend, because the commit's input can arrive after it, so a short
+// timer spends the latch when that input never comes. The window only has to cover the gap
+// between compositionend and the input it owes, which is normally the same task.
+const LATCH_GRACE_MS = 150;
+let latchTimer;
+const clearLatchTimer = () => {
+  if (latchTimer === undefined) return;
+  clearTimeout(latchTimer);
+  latchTimer = undefined;
+};
+const armLatchTimer = () => {
+  clearLatchTimer();
+  latchTimer = setTimeout(() => {
+    latchTimer = undefined;
+    if (!ime.stale) return; // The late input already spent the latch.
+    ime = compositionSettle();
+    code.value = state.composition;
+  }, LATCH_GRACE_MS);
+};
+// The window for the IME to restore the field text a tap spent. It covers the same lag as the
+// tap guard: the input can trail the click that consumed the code.
+const SPENT_FIELD_MS = 300;
+const clearSpentField = () => {
+  if (spentFieldTimer !== undefined) {
+    clearTimeout(spentFieldTimer);
+    spentFieldTimer = undefined;
+  }
+  spentField = null;
+};
+const armSpentField = value => {
+  clearSpentField();
+  const text = String(value ?? '').toLowerCase().replace(/ +$/, '');
+  if (!text) return;
+  spentField = text;
+  spentFieldTimer = setTimeout(() => {
+    spentFieldTimer = undefined;
+    spentField = null;
+  }, SPENT_FIELD_MS);
+};
+let lastAnnouncement = '';
+// The field text a candidate or pager tap is holding back. While the tap is pending the code
+// field's changes are deferred, so the pressed button is not rebuilt away before its click.
+let deferredInput = null;
+// While settling a deferred input the tap guard must not defer it again: the click that held it
+// back has already landed.
+let settling = false;
+// Settle the input a tap held back: drop a deferred trailing space, keep any other code, and
+// adopt the newest field text. Returns true when the settlement moved the composition on, which
+// means a page step queued for the old code is out of date.
+const applyDeferredInput = () => {
+  const stale = deferredInput;
+  deferredInput = null;
+  let changed = false;
+  if (stale !== null) {
+    // A deferred trailing space is dropped so it cannot later read as a real Space commit.
+    if (code.value === stale) code.value = settleDeferredInput(state, stale);
+    const before = state.composition;
+    settling = true;
+    try {
+      updateCode(); // Adopt the newest code the field holds now that no tap is pending.
+    } finally {
+      settling = false;
+    }
+    changed = state.composition !== before;
+  }
+  // A Worker snapshot may have been held back while the finger was on the button; the tap is
+  // over now, so show it.
+  flushSmartRender();
+  return changed;
+};
+// Tracks a candidate tap so an IME trailing space and a code change yield to it, and settles
+// the deferred input when the tap never becomes a click.
+const gesture = createTapGuard({ onAbandon: applyDeferredInput });
+// Consume the code field: a candidate tap, a mode switch or a clear takes the code, so drop the
+// pending tap and the deferred input, and close an IME composition still in flight. The late
+// events the IME owes for that composition are swallowed by the latch, which outlives the
+// compositionend until the commit's input arrives (see the compositionend handler, updateCode,
+// and armLatchTimer), so they cannot revive the code just spent.
+function consumeCodeField() {
+  deferredInput = null;
+  gesture.release();
+  ime = compositionConsume(ime);
+  code.value = state.composition;
+}
+
+// The candidate list and the "how to read this" strings both depend on the mode, so they are
+// derived once here instead of being guessed at each call site.
+function modeMessages() {
+  if (mode === 'smart')
+    return smartMessages({ composition: state.composition, ready: smart.ready, failed: Boolean(smartFailed) });
+  return emptyMessages({
+    composition: state.composition,
+    hasIndex: Boolean(index),
+    failed: $('loading').textContent.startsWith('碼表載入失敗'),
+  });
+}
+function candidates() {
+  if (mode === 'smart')
+    return smartState.candidates.map((value, position) => ({
+      key: String(position), value, position, version: smartState.seq,
+    }));
+  return index ? queryCandidates(index, state.composition, learning.counts(mode)) : [];
+}
+// SmartCantonese state arrives from the worker; a commit lands in the editor and the rest is
+// mirrored for the next render. `state.composition` tracks the romanisation the engine holds, so a
+// code field edit can be turned into exact feed/backspace deltas.
+function flushAfterCommit(upToSeq) {
+  let text = '';
+  while (afterCommit.length && afterCommit[0].afterSeq <= upToSeq)
+    text += afterCommit.shift().text;
+  if (text) insertCommitted(text);
+}
+function applySmartState(message) {
+  // A commit is a delta in operation order. Insert it even when the snapshot's state is stale
+  // (a newer operation already overtook it), then release only the text queued behind that
+  // commit; anything waiting for a later commit stays queued.
+  if (message.commit) insertCommitted(message.commit);
+  if (message.seq !== undefined) {
+    if (pendingCommit !== null && message.seq >= pendingCommit) {
+      pendingCommit = null;
+      pendingSelect = null;
+    }
+    flushAfterCommit(message.seq);
+  }
+  if (message.stale) return;
+  smartState = {
+    text: message.text,
+    preedit: message.preedit,
+    incomplete: message.incomplete,
+    candidates: message.candidates,
+    seq: message.seq,
+  };
+  if (mode !== 'smart') return;
+  state = { composition: message.raw, page: 0 };
+  renderSmart();
+}
+// Commit text from the worker. When the editor is not focused (a phone commit from the composition
+// field) the text appends at the end instead of at a stale caret.
+function insertCommitted(value) {
+  if (!value) return;
+  if (document.activeElement === editor) { insert(value); return; }
+  editor.setRangeText(value, editor.value.length, editor.value.length, 'end');
+}
+// The SmartCantonese operations, mirroring each one into `state.composition` synchronously so the
+// next code field edit can diff against what the engine will actually hold.
+function smartFeed(char) {
+  state = { ...state, composition: state.composition + char };
+  smart.feed(char);
+}
+function smartBackspace() {
+  state = { ...state, page: 0, composition: state.composition.slice(0, -1) };
+  smart.backspace();
+}
+function smartClear() {
+  smartState = { text: '', preedit: '', incomplete: false, candidates: [], seq: null };
+  state = { composition: '', page: 0 };
+  afterCommit = [];
+  pendingCommit = null;
+  pendingSelect = null;
+  clearSpentField();
+  smart.clear();
+  render();
+}
+function smartCommit(raw) {
+  state = { composition: '', page: 0 };
+  pendingSelect = null;
+  pendingCommit = smart.commit(raw) ?? null;
+  return pendingCommit;
+}
+function render() {
+  smartRenderPending = false;
+  // Record the list this paint shows. A later snapshot may update smartState without a render
+  // (a finger still holds a button), and digits must still act on the visible list.
+  rendered = mode === 'smart'
+    ? { version: smartState.seq, candidates: smartState.candidates.slice() }
+    : { version: null, candidates: [] };
+  if (!ime.composing && code.value !== state.composition) code.value = state.composition;
+  const all = candidates();
+  const visible = all.slice(state.page * 10, (state.page + 1) * 10);
+  // Keep keyboard focus on the same candidate when the list is rebuilt (for example after a
+  // selection reorders it). Track the candidate's identity, not its index, so a reorder
+  // moves focus with the candidate instead of onto whatever now sits at the old position.
+  const focused = candidatesElement.contains(document.activeElement) ? document.activeElement : null;
+  const focusedId = focused ? focused.dataset.candidateId : null;
+  candidatesElement.replaceChildren();
+  const buttons = [];
+  const messages = modeMessages();
+  if (!visible.length) {
+    const empty = document.createElement('span');
+    empty.className = 'empty';
+    empty.textContent = messages.visual;
+    candidatesElement.append(empty);
+  }
+  visible.forEach((candidate, i) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    // A stable identity (not the position) that survives a list rebuild.
+    button.dataset.candidateId = `${candidate.key}\u0000${candidate.value}`;
+    const key = document.createElement('kbd');
+    key.textContent = String((i + 1) % 10);
+    button.append(key, document.createTextNode(candidate.value));
+    button.setAttribute('aria-label', `按 ${key.textContent} 選 ${candidate.value}`);
+    button.addEventListener('pointerdown', event => gesture.press(event));
+    button.addEventListener('click', () => choose(candidate));
+    buttons.push(button);
+    candidatesElement.append(button);
+  });
+  if (focusedId) buttons.find(button => button.dataset.candidateId === focusedId)?.focus();
+  // The SmartCantonese sentence preview: the composer's current decode, shown next to the
+  // romanisation it came from.
+  const composed = $('composed');
+  composed.hidden = !(mode === 'smart' && Boolean(smartState.text));
+  composed.textContent = composed.hidden ? '' : `組字預覽：${smartState.text}`;
+  $('page').textContent = all.length ? `第 ${state.page + 1} / ${Math.ceil(all.length / 10)} 頁` : '';
+  $('previous-page').disabled = state.page === 0;
+  $('next-page').disabled = (state.page + 1) * 10 >= all.length;
+  $('count').textContent = `${Array.from(editor.value).length} 字`;
+  const pages = Math.max(1, Math.ceil(all.length / 10));
+  const announcement = all.length
+    ? `共 ${all.length} 個候選字，第 ${state.page + 1} / ${pages} 頁。`
+    : messages.announcement;
+  if (announcement !== lastAnnouncement) {
+    lastAnnouncement = announcement;
+    $('candidate-status').textContent = announcement;
+  }
+}
+// A Worker reply is not a user action: while a candidate or pager tap is in flight, rebuilding the
+// list would remove the button the finger is on before the click. Hold the render until the tap
+// settles (see applyDeferredInput and consumeCodeField).
+function renderSmart() {
+  if (gesture.pending) {
+    smartRenderPending = true;
+    return;
+  }
+  render();
+}
+function flushSmartRender() {
+  if (smartRenderPending && !gesture.pending) render();
+}
+function insert(value) {
+  const start = editor.selectionStart;
+  const end = editor.selectionEnd;
+  // Callers render once after updating state; a render here would rebuild the candidate
+  // list mid-selection.
+  editor.setRangeText(value, start, end, 'end');
+}
+function choose(candidate) {
+  // A candidate tap only exists while a code is composed, but consume the field on both paths so
+  // a mid-composition tap can never leave the code field, the tap or the deferred input behind.
+  if (mode === 'smart') {
+    if (!state.composition) { consumeCodeField(); return; }
+    // The worker answers with the new snapshot (and any text the desktop rules would commit).
+    // Pass the version and character the button showed: the Worker's table may have moved on
+    // while the finger was down, so it resolves the shown character instead of this position.
+    // A selection spends the field text at once, so a late IME input that restores it is
+    // swallowed instead of rebuilding the composition that was just committed.
+    const spent = !ime.composing && !ime.stale ? (code.value || state.composition) : null;
+    state = { composition: '', page: 0 };
+    pendingCommit = smart.select(candidate.position, candidate.version, candidate.value) ?? null;
+    pendingSelect = pendingCommit;
+    if (spent) armSpentField(spent);
+    consumeCodeField();
+    flushSmartRender();
+    return;
+  }
+  if (!state.composition) { consumeCodeField(); return; }
+  learning.record(mode, candidate.key, candidate.value);
+  insert(candidate.value);
+  state = { composition: '', page: 0 };
+  consumeCodeField(); // The click spends the composition; a late commit must not revive it.
+  render();
+  lastInput.focus();
+}
+function dispatch(event) {
+  if (mode === 'smart') return dispatchSmart(event);
+  if (!index) return false; // Until loading succeeds, the editor is a normal textarea.
+  const result = step(state, event, value => index ? queryCandidates(index, value, learning.counts(mode)) : []);
+  if (!result.handled) return false;
+  state = result.state;
+  if (result.action) {
+    learning.record(mode, result.action.key, result.action.value);
+    insert(result.action.value);
+  }
+  render();
+  return true;
+}
+// Key handling for SmartCantonese. The engine owns the composition; this maps the editing keys the
+// desktop session uses (digits select, Space/Enter commit, Backspace breaks a syllable, Esc drops
+// it) and leaves paging to the same , . / PageUp PageDown set as the table modes.
+function dispatchSmart(event) {
+  const composing = Boolean(state.composition);
+  if (event.type === 'letter') { smartFeed(event.value); return true; }
+  if (!composing) return false;
+  if (event.type === 'digit') {
+    // The first select already spent the composition; a second digit while its reply is still in
+    // flight is not another selection, so drop it instead of submitting the same choice twice.
+    if (pendingSelect !== null) return true;
+    const offset = event.value === '0' ? 9 : Number(event.value) - 1;
+    const position = state.page * 10 + offset;
+    // A digit refers to the list on screen. If a snapshot landed while a render was held back,
+    // smartState is newer than that list, so take the character the digit actually showed.
+    const shown = rendered.candidates[position];
+    if (shown === undefined) return false;
+    const spent = !ime.composing && !ime.stale ? (code.value || state.composition) : null;
+    state = { composition: '', page: 0 };
+    const seq = smart.select(position, rendered.version, shown) ?? null;
+    pendingCommit = seq;
+    pendingSelect = seq;
+    if (spent) armSpentField(spent);
+    consumeCodeField();
+    flushSmartRender();
+    return true;
+  }
+  if (event.type === 'backspace') { smartBackspace(); return true; }
+  if (event.type === 'escape') { smartClear(); return true; }
+  if (event.type === 'space' || event.type === 'enter') { smartCommit(false); return true; }
+  if (event.type === 'page') {
+    const last = Math.max(0, Math.ceil(smartState.candidates.length / 10) - 1);
+    state = { ...state, page: Math.max(0, Math.min(last, state.page + event.direction)) };
+    render();
+    return true;
+  }
+  return false;
+}
+// Maps a key to a SmartCantonese operation and returns true when the key was consumed (the caller
+// then prevents the default text insertion). Letters are fed from the editor; in the code field
+// they arrive through the `input` event instead, so the field's delta can be diffed exactly once.
+function handleSmartKeys(event, inCode) {
+  if (!smart.ready) return false;
+  const composing = Boolean(state.composition);
+  // A commit is already in flight. Text keys queue behind it in press order, so they cannot
+  // insert ahead of the asynchronous commit; letters, apostrophe and the pager keys keep their
+  // usual meanings.
+  const pagerKey = event.key === ',' || event.key === '.' || event.key === '/'
+    || event.key === 'PageUp' || event.key === 'PageDown';
+  // A select is already in flight: the composition is spent, so a second digit is neither a new
+  // selection nor text to queue for it. Drop it until the reply.
+  if (pendingSelect !== null && /^[0-9]$/.test(event.key)) return true;
+  if (!composing && pendingCommit !== null && !pagerKey && event.key !== "'"
+    && !/^[a-z]$/i.test(event.key)) {
+    const text = event.key === 'Enter' ? '\n' : event.key === 'Spacebar' ? ' ' : event.key;
+    if (event.key.length === 1 || event.key === 'Enter') {
+      afterCommit.push({ text, afterSeq: pendingCommit });
+      return true;
+    }
+  }
+  if (/^[a-z]$/i.test(event.key)) {
+    if (inCode) return false;
+    smartFeed(event.key.toLowerCase());
+    return true;
+  }
+  if (event.key === "'") {
+    if (inCode) return false;
+    smartFeed("'");
+    return true;
+  }
+  if (/^[0-9]$/.test(event.key)) return composing && dispatchSmart({ type: 'digit', value: event.key });
+  if (event.key === 'Backspace') {
+    if (inCode || !composing) return false; // In the code field the input event owns the edit.
+    smartBackspace();
+    return true;
+  }
+  if (event.key === 'Escape') {
+    if (!composing) return false;
+    smartClear();
+    return true;
+  }
+  if (event.key === ' ' || event.key === 'Spacebar') {
+    if (!composing) return false;
+    smartCommit(false);
+    return true;
+  }
+  if (event.key === 'Enter') {
+    if (!composing) return false;
+    smartCommit(event.shiftKey);
+    return true;
+  }
+  if (event.key === ',' || event.key === 'PageUp') return dispatchSmart({ type: 'page', direction: -1 });
+  if (event.key === '.' || event.key === '/' || event.key === 'PageDown') return dispatchSmart({ type: 'page', direction: 1 });
+  // Any other printable key commits the sentence first; the character queues behind that commit
+  // so the two keep their order even though the commit is asynchronous.
+  if (composing && event.key.length === 1) {
+    const seq = smartCommit(false);
+    if (seq !== null) afterCommit.push({ text: event.key, afterSeq: seq });
+    return true;
+  }
+  return false;
+}
+async function switchMode(id) {
+  const token = ++request;
+  mode = id;
+  state = { composition: '', page: 0 };
+  afterCommit = []; // A commit that belonged to the mode being left must not land in this one.
+  pendingCommit = null;
+  pendingSelect = null;
+  clearSpentField();
+  if (smart.supported) smart.clear(); // Any live composition belongs to the mode being left.
+  smartState = { text: '', preedit: '', incomplete: false, candidates: [], seq: null };
+  consumeCodeField(); // A mode switch drops the code field, its tap and any open composition.
+  for (const button of $('modes').querySelectorAll('[data-mode]'))
+    button.setAttribute('aria-pressed', String(button.dataset.mode === id));
+  $('scheme-label').hidden = !(id === 'smart' && smart.supported);
+  $('abbrev-label').hidden = !(id === 'smart' && smart.supported);
+  if (id === 'smart') {
+    // The worker loads in the background: the page stays usable, and the user can leave for a
+    // table mode at any time (the buttons above are live from the first paint).
+    index = null;
+    $('loading').textContent = smart.ready
+      ? ''
+      : smartFailed
+        ? `智慧粵語載入失敗：${smartFailed}。可改用新耶魯或鬆馳粵拼。`
+        : '載入智慧粵語中…（可切去新耶魯或鬆馳粵拼即打）';
+    render();
+    return;
+  }
+  index = cache.get(id) ?? null;
+  $('loading').textContent = index ? '' : '載入碼表中…';
+  render();
+  if (index) return;
+  try {
+    const response = await fetch(`./data/${id}.json`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+    if (!data.keys || typeof data.keys !== 'object') throw new Error('碼表格式無效');
+    const loaded = createIndex(data.keys);
+    cache.set(id, loaded);
+    if (token !== request) return;
+    index = loaded;
+    $('loading').textContent = '';
+    render();
+  } catch (error) {
+    if (token === request) {
+      $('loading').textContent = `碼表載入失敗：${error.message}。請重新揀輸入法。`;
+      render();
+    }
+  }
+}
+function handleKeys(event) {
+  if (event.isComposing || (ime.composing && event.target === code) || event.key === 'Process' || event.metaKey || event.altKey) return;
+  if (event.ctrlKey) return;
+  const inCode = event.target === code;
+  if (mode === 'smart') {
+    if (handleSmartKeys(event, inCode)) event.preventDefault();
+    return;
+  }
+  if (!index && event.target === editor) return;
+  let command;
+  if (/^[a-z]$/i.test(event.key)) {
+    if (inCode) return; // Mobile virtual keyboards update via the input event.
+    command = { type: 'letter', value: event.key.toLowerCase() };
+  } else if (/^[0-9]$/.test(event.key)) command = { type: 'digit', value: event.key };
+  else if (event.key === 'Backspace') {
+    if (inCode) return;
+    command = { type: 'backspace' };
+  } else if (event.key === 'Escape') command = { type: 'escape' };
+  else if (event.key === ' ' || event.key === 'Spacebar') command = { type: 'space' };
+  else if (event.key === 'Enter') command = { type: 'enter' };
+  else if (event.key === ',' || event.key === 'PageUp') command = { type: 'page', direction: -1 };
+  else if (event.key === '.' || event.key === '/' || event.key === 'PageDown') command = { type: 'page', direction: 1 };
+  if (command && dispatch(command)) event.preventDefault();
+}
+document.addEventListener('keydown', event => {
+  if (event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing && !ime.composing && event.key === '\\') {
+    event.preventDefault();
+    const next = (modes.findIndex(([id]) => id === mode) + 1) % modes.length;
+    switchMode(modes[next][0]);
+  }
+});
+$('modes').addEventListener('click', event => {
+  const button = event.target.closest('[data-mode]');
+  if (button) switchMode(button.dataset.mode);
+});
+// The romanisation scheme belongs to SmartCantonese only; switching it restarts the composition.
+// The list comes from smart.js so the picker and the engine cannot drift apart.
+const schemeSelect = $('scheme');
+schemeSelect.replaceChildren(...SMART_SCHEMES.map(([id, label]) => {
+  const option = document.createElement('option');
+  option.value = id;
+  option.textContent = label;
+  return option;
+}));
+schemeSelect.addEventListener('change', event => {
+  // A scheme change restarts the composition. Clear the old one synchronously, so its candidates
+  // and romanisation cannot linger until the reset snapshot arrives (or take a keystroke meant for
+  // the new scheme), and drop the punctuation queued behind a commit from the old scheme.
+  afterCommit = [];
+  pendingCommit = null;
+  pendingSelect = null;
+  clearSpentField();
+  state = { composition: '', page: 0 };
+  smartState = { text: '', preedit: '', incomplete: false, candidates: [], seq: null };
+  smart.setScheme(event.target.value);
+  consumeCodeField();
+  render();
+});
+// The initial-abbreviation switch belongs to SmartCantonese too. It changes the engine setting
+// only, so the live composition and the editor text stay as they are.
+const abbrevToggle = $('abbrev');
+abbrevToggle.checked = smart.abbreviations;
+abbrevToggle.addEventListener('change', () => {
+  smart.setAbbreviations(abbrevToggle.checked);
+});
+editor.addEventListener('keydown', handleKeys);
+code.addEventListener('keydown', handleKeys);
+editor.addEventListener('focus', () => { lastInput = editor; keepFieldClear(); });
+code.addEventListener('focus', () => {
+  lastInput = code;
+  // The code field and the candidates share the pinned bar, so the field is already in view; this
+  // only has to nudge a short viewport, and block:'nearest' leaves a field already in view alone.
+  code.scrollIntoView({ block: 'nearest' });
+});
+code.addEventListener('compositionstart', () => {
+  // A fresh composition is never the stale one: drop the latch and its timer before it starts,
+  // and forget a spent field text the IME did not restore.
+  clearSpentField();
+  clearLatchTimer();
+  ime = compositionStart();
+});
+code.addEventListener('compositionend', () => {
+  if (ime.stale) {
+    // A candidate tap, a mode switch or a clear already consumed this composition, and the input
+    // it still owes can arrive after compositionend (Chromium fires the commit's input last), so
+    // keep the latch armed and hold the code; that input spends the latch, and armLatchTimer
+    // spends it if the input never comes.
+    ime = compositionEnd(ime);
+    code.value = state.composition;
+    armLatchTimer();
+    return;
+  }
+  ime = compositionEnd(ime);
+  updateCode();
+});
+// A pointer release ends a candidate or pager gesture, but the click that completes an
+// on-button tap fires just after pointerup and a mobile IME can lag its trailing-space commit
+// behind it, so the guard keeps the intent for a bounded window (see createTapGuard). Only
+// the pointer that began the gesture counts, a cancelled pointer abandons it at once, and
+// losing the window abandons the tap so its deferred input can settle.
+document.addEventListener('pointerup', event => gesture.releaseAfterTap(event.pointerId), true);
+document.addEventListener('pointercancel', event => gesture.cancel(event.pointerId), true);
+window.addEventListener('blur', () => gesture.reset());
+// Turn a new field value into the exact feed/backspace delta against the romanisation the engine
+// holds, rebuilding the composition only when the two share no prefix.
+function applySmartCodeDelta(next, previous) {
+  if (next.startsWith(previous)) {
+    for (const char of next.slice(previous.length)) smartFeed(char);
+    return;
+  }
+  if (previous.startsWith(next)) {
+    for (let i = 0; i < previous.length - next.length; i++) smartBackspace();
+    return;
+  }
+  smartClear();
+  for (const char of next) smartFeed(char);
+}
+// The code field is the phone's way in: an English keyboard types romanisation there and the
+// candidates follow. The field's edit is turned into the exact feed/backspace delta against the
+// romanisation the engine holds, and anything that cannot be expressed as a delta (a paste, or an
+// IME replacing the text) rebuilds the composition instead.
+function updateSmartCode() {
+  if (!smart.ready || ime.composing) return; // While the IME owns the field its text is not ours.
+  const previous = state.composition;
+  const raw = code.value.toLowerCase();
+  // A tap already spent this field text. If the IME restores it (usually with a trailing space)
+  // after the click, swallow it instead of diffing it against the empty composition and feeding
+  // the whole code back into the engine.
+  if (spentField !== null) {
+    if (raw.replace(/ +$/, '') === spentField) {
+      code.value = '';
+      clearSpentField();
+      return;
+    }
+    clearSpentField(); // A different value is new input; let it through.
+  }
+  // A phone IME commits the word with a trailing space. That space is the Space key: it commits
+  // the composition (the engine's chosen candidate) instead of being stripped by the sanitizer
+  // and leaving the Worker with nothing to do.
+  if (/^[a-z']* +$/.test(raw)) {
+    // A trailing space under a finger on a candidate yields to the tap, as in the table modes:
+    // committing now would insert text before the click lands.
+    if (!settling && gesture.pending) {
+      deferredInput = code.value;
+      return;
+    }
+    const typed = raw.replace(/ +$/, '');
+    if (typed !== previous) applySmartCodeDelta(typed, previous);
+    code.value = '';
+    if (typed) smartCommit(false);
+    return;
+  }
+  const sanitized = raw.replace(/[^a-z']/g, '');
+  // A code change under a finger on a candidate or pager button waits for the tap, exactly like
+  // the table modes: feeding it now would rebuild the list and remove the pressed button.
+  if (!settling && gesture.pending && sanitized !== previous) {
+    deferredInput = code.value;
+    return;
+  }
+  if (sanitized !== code.value) code.value = sanitized;
+  if (sanitized === previous) return;
+  applySmartCodeDelta(sanitized, previous);
+}
+function updateCode() {
+  // A composition this page already consumed is still finalising: the IME restores its text
+  // after compositionend. Swallow that late commit in every mode, hold the current code, and
+  // spend the latch so the next keystroke is a normal one. Smart mode must not run the field's
+  // diff here, or the swallowed composition would be fed to the engine and come back to life.
+  if (ime.stale) {
+    clearLatchTimer();
+    ime = compositionSettle();
+    code.value = state.composition;
+    clearSpentField();
+    return;
+  }
+  if (mode === 'smart') {
+    updateSmartCode();
+    return;
+  }
+  // A pending tap defers a change so the pressed button is not rebuilt away, except while this
+  // very call is settling the input that tap held back.
+  const pending = !settling && gesture.pending;
+  const action = interpretCodeInput(state, code.value, ime.composing, pending);
+  if (action.kind === 'compose') {
+    // Composition keeps the field's own text; only state and candidates follow it.
+    state = { composition: action.composition, page: 0 };
+    render();
+    return;
+  }
+  if (action.kind === 'space') {
+    // A trailing space means "出當頁首字", like the Space key. When there is no match,
+    // dispatch leaves the code editable and render keeps it.
+    if (!dispatch({ type: 'space' }) && code.value !== state.composition) code.value = state.composition;
+    return;
+  }
+  if (action.kind === 'reset') {
+    code.value = state.composition;
+    return;
+  }
+  if (action.kind === 'update') {
+    state = { composition: action.composition, page: 0 };
+    render();
+    return;
+  }
+  if (action.kind === 'defer') {
+    // A code change or a trailing-space commit arrived while a finger is on a candidate or
+    // pager button. Hold the field text so re-rendering does not replace the button before
+    // its click lands; the guard settles it on abandon (see applyDeferredInput).
+    deferredInput = code.value;
+  }
+  // 'idempotent' and 'ignore' leave the field alone, so a candidate tap keeps its click target.
+}
+code.addEventListener('input', updateCode);
+editor.addEventListener('input', render);
+// A pager click does not release the tap guard: a mobile IME can lag its trailing-space commit
+// past the click, and releasing now would let that commit take the current page's first
+// candidate. Keeping the window open makes the late commit defer (see updateCode) and lets the
+// guard settle it when the window elapses. A deferred input settles first; when it moves the code
+// on, the page step queued for the old code is out of date, so skip it.
+const pagerClick = direction => {
+  if (applyDeferredInput()) return;
+  dispatch({ type: 'page', direction });
+};
+$('previous-page').addEventListener('pointerdown', event => gesture.press(event));
+$('next-page').addEventListener('pointerdown', event => gesture.press(event));
+$('previous-page').addEventListener('click', () => pagerClick(-1));
+$('next-page').addEventListener('click', () => pagerClick(1));
+$('clear').addEventListener('click', () => {
+  // A commit can be in flight while the composition is already empty (Space clears it at once),
+  // so that pending work counts: skipping smart.clear() here would let the commit land after the
+  // page was cleared.
+  const pendingSmart = pendingCommit !== null || afterCommit.length > 0 || Boolean(smartState.text);
+  if (!editor.value && !state.composition && !pendingSmart) return;
+  if (!window.confirm('清除全部打好嘅文字同目前輸入碼？')) return;
+  editor.value = '';
+  state = { composition: '', page: 0 };
+  smartState = { text: '', preedit: '', incomplete: false, candidates: [], seq: null };
+  afterCommit = [];
+  pendingCommit = null;
+  pendingSelect = null;
+  if (smart.supported) smart.clear();
+  consumeCodeField(); // A clear drops the code field, its tap and any open composition too.
+  render();
+  editor.focus();
+});
+$('copy').addEventListener('click', async () => {
+  clearTimeout(feedbackTimer);
+  $('copy').textContent = '複製文字';
+  if (!editor.value) {
+    $('feedback').textContent = '冇文字可複製。';
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(editor.value);
+    $('feedback').textContent = '已複製！';
+    $('copy').textContent = '已複製 ✓';
+    feedbackTimer = setTimeout(() => {
+      $('feedback').textContent = '';
+      $('copy').textContent = '複製文字';
+    }, 2200);
+  } catch {
+    editor.focus();
+    editor.select();
+    // Safari/iOS can ignore select(); setSelectionRange still selects the whole text.
+    if (typeof editor.setSelectionRange === 'function') editor.setSelectionRange(0, editor.value.length);
+    $('feedback').textContent = '無法自動複製，文字已全選。請按 Ctrl+C（Mac：⌘C）；手機長按文字揀「複製」。';
+  }
+});
+$('import-cin').addEventListener('change', async event => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  try {
+    const table = await loadCinFile(file);
+    const id = `custom-${modes.length}`;
+    const label = file.name.replace(/\.cin$/i, '') || '自訂碼表';
+    cache.set(id, createIndex(table));
+    modes.push([id, label]);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.mode = id;
+    button.textContent = label;
+    button.setAttribute('aria-pressed', 'false');
+    $('modes').append(button);
+    $('import-status').textContent = `${label} 已載入（只喺今次開頁有效）。`;
+    switchMode(id);
+  } catch (error) {
+    $('import-status').textContent = `匯入失敗：${error.message}`;
+  }
+  event.target.value = '';
+});
+// Mirror the visual viewport into two custom properties the phone layout reads. A browser that
+// overlays the keyboard instead of resizing the page (iOS Safari, and Chrome's default
+// resizes-visual) only shrinks the visual viewport, so the sticky composition bar is raised by
+// that inset; --bar-h is the bar's own height, which the textarea's scroll-margin reserves against
+// the bar. Presentation only: this reads no code, candidate or composition state, so the IME
+// bookkeeping above is untouched.
+const root = document.documentElement;
+const compositionBar = $('composition');
+const phoneLayout = window.matchMedia('(max-width: 640px), (pointer: coarse)');
+// The phone layout pins the bar over the bottom of the visible area, so the editor can end up
+// behind it (Chromium's own focus scroll does not know about the overlay). Nudge the page by
+// exactly the overlap. The overlap check keeps this a no-op when the editor is already clear, so
+// it is safe from a focus, a keyboard change and a bar resize alike. The code field needs no such
+// help: it lives inside the bar, so it is always in view with the candidates.
+const keepFieldClear = () => {
+  if (!phoneLayout.matches || !compositionBar || document.activeElement !== editor) return;
+  const overlap = editor.getBoundingClientRect().bottom - compositionBar.getBoundingClientRect().top;
+  if (overlap > 0) window.scrollBy({ top: overlap + 8 });
+};
+const viewport = window.visualViewport;
+const syncKeyboardInset = () => {
+  // A pinch zoom shrinks the visual viewport too; the keyboard is the unzoomed, insetted case.
+  const inset = viewport && viewport.scale <= 1.01
+    ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
+    : 0;
+  root.style.setProperty('--kb', `${inset > 60 ? Math.round(inset) : 0}px`);
+};
+if (viewport) {
+  // Only a geometry change (keyboard open/close, rotation) re-clears the field; a visual-viewport
+  // scroll is the user scrolling the page, and must not be fought.
+  viewport.addEventListener('resize', () => { syncKeyboardInset(); keepFieldClear(); });
+  viewport.addEventListener('scroll', syncKeyboardInset);
+  syncKeyboardInset();
+}
+// A layout-viewport change (the keyboard resizing the page, or a rotation) needs the same sync;
+// it is idempotent, so the duplicate event costs nothing.
+window.addEventListener('resize', () => { syncKeyboardInset(); keepFieldClear(); });
+if (compositionBar && typeof ResizeObserver === 'function') {
+  new ResizeObserver(() => {
+    root.style.setProperty('--bar-h', `${Math.round(compositionBar.offsetHeight)}px`);
+    keepFieldClear();
+  }).observe(compositionBar);
+}
+// A client that could not even create its worker reports its own failure once, asynchronously, so
+// the page names the reason and offers the two table modes instead of waiting for a load that
+// will never finish. No call is needed here: `createSmartClient` queues that report.
+switchMode(mode);

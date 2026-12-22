@@ -1,0 +1,77 @@
+<!doctype html>
+<!-- Hierarchy: source and license obligations primary; digests and technical details secondary.
+     Uses the existing Canvas/CanvasText/Highlight tokens and the 8/16/24/32 spacing scale. -->
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23242424'/%3E%3Ctext x='32' y='46' text-anchor='middle' font-size='42' fill='white'%3EK%3C/text%3E%3C/svg%3E">
+  <meta name="description" content="KeyKey 網頁輸入法嘅碼表、詞庫與軟件授權鳴謝：NewYale（MIT / CC BY 4.0）、RelaxHK（MIT）、智慧粵語詞庫同引擎原碼嘅出處、固定版本、SHA-256 digest，以及 bundled brotli-decompressor（BSD-3-Clause）嘅授權全文。">
+  <link rel="canonical" href="https://keykeyweb.pages.dev/attribution.html">
+  <meta name="robots" content="index,follow">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./upstream.js"></script>
+  <title>碼表、詞庫及軟件授權鳴謝 — KeyKey 網頁輸入法</title>
+</head>
+<body>
+  <main class="layout legal">
+    <a href="./">返打字頁</a>
+    <h1>碼表、詞庫及軟件授權鳴謝</h1>
+    <p>本專案參照 <a href="https://github.com/keithligh/KeyKeyWin" data-upstream-link>KeyKeyWin</a> <span data-upstream-reference>KeyKeyWin 上游版本</span>（MIT，© Keith Li）。網站發佈嘅碼表、詞庫同 wasm 引擎都由呢個版本轉換。</p>
+    <p>本專案並非 KeyKeyWin 或 NewYale 官方產品。原始 .cin 不隨網站發佈；以下 JSON 從 KeyKeyWin 固定 commit <code>396e75635e871be6e123c6919c6ee4f672fcd0eb</code> 轉換。輸入碼正規化為小寫，保留每個 key 內候選次序；單字候選壓成字串，其餘保留陣列。智慧粵語（Phase 2）嘅詞庫同 wasm 引擎亦來自同一個 commit；原始 <code>.cin</code> 同原始 <code>.klm</code> 都唔入庫、唔隨網站發佈。</p>
+    <h2>新耶魯 NewYale</h2>
+    <p><a href="https://github.com/keithligh/KeyKeyWin/blob/396e75635e871be6e123c6919c6ee4f672fcd0eb/DataTables/NewYale.cin">原始 NewYale.cin</a>，SHA-256：<code>96490cf63fdc0b373b754fbd6c2f7742d8b5972221b3bed51484ffe2b99e2b1a</code>。</p>
+    <p>Keith Li (2026) 的產生器、音韻規則與編製採 <a href="https://opensource.org/license/mit">MIT</a>；改編資料同時須遵守 <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> 鳴謝條款。NewYale 原檔註明以下語料：</p>
+    <ul>
+      <li><a href="https://github.com/yuetyam/jyutping">yuetyam/jyutping</a> @ <code>d9bcc17fa49ae3398b68cae81e2188d568f7c614</code>，<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>。</li>
+      <li><a href="https://github.com/rime/rime-cantonese">Rime Cantonese</a> @ <code>259f0e48bba840c3a2e0d117539e96937f3d89bc</code>，<code>jyut6ping3.chars.dict.yaml</code>，CC BY 4.0。鳴謝 Cantonese Computational Linguistics Infrastructure Development Workgroup (CanCLID) 與 Rime Cantonese contributors；不表示他們認可本專案。</li>
+    </ul>
+    <p>原始 NewYale 按單字粵拼讀音篩選、頻率排序，並用獨立設計音韻規則映射至統一輸入碼。本網站再轉換為 JSON。</p>
+    <h2>鬆馳粵拼 RelaxHK</h2>
+    <p><a href="https://github.com/keithligh/KeyKeyWin/blob/396e75635e871be6e123c6919c6ee4f672fcd0eb/DataTables/Relaxhk.cin">原始 Relaxhk.cin</a>，作者 Keith Li，KeyKeyWin MIT 授權。</p>
+    <p>固定 commit 嘅原檔實測 SHA-256：<code>c3f33bed0fd11e1f0ffae16903d45d938cf288deef783f474dd066e3dbeaacfb</code>。上游同一 commit 嘅 <a href="https://github.com/keithligh/KeyKeyWin/blob/396e75635e871be6e123c6919c6ee4f672fcd0eb/THIRD_PARTY_NOTICES.md">THIRD_PARTY_NOTICES.md</a> 記載 <code>a71a0b5b20e058a3ac337848d49c834e3e6e821e653fb6638ea7aad926c03530</code>，與實際原檔不符。此處及建置腳本以原檔實測值為準。</p>
+    <h2>智慧粵語 SmartCantonese（詞庫同引擎）</h2>
+    <p>整句引擎同詞庫都來自 <a href="https://github.com/keithligh/KeyKeyWin/tree/396e75635e871be6e123c6919c6ee4f672fcd0eb/EngineRust/src">KeyKeyWin</a> 固定 commit <code>396e75635e871be6e123c6919c6ee4f672fcd0eb</code>（release <code>v1.0.21</code>，MIT，© Keith Li）。網頁版隨站發佈 <code>data/smartcantonese.wasm</code>，內含上述 commit 嘅 <code>cantonese.rs</code>、<code>viterbi.rs</code>、<code>klm.rs</code>、<code>mandarin.rs</code>、<code>cin.rs</code>、<code>tc2sc.rs</code> 六個檔案，**逐位元組照抄**後編譯成 WebAssembly；SHA-256 對照見 <code>engine/upstream/NOTICE.md</code>。只有兩處 Windows 相依換咗等價實作：SQLite 學習紀錄改成本頁記憶體 cache，Win32 記憶體映射改為一次性讀入。</p>
+    <p>網站發佈嘅 <code>data/smartcantonese.lex</code>（4,627,510 bytes）由上游詞庫 <code>KeyKeyLexicon.klm</code> 重新打包而成。原始檔 37,679,824 bytes，SHA-256 <code>a73a89ab9f360eef4e748f206bf67bf8c127efda513444bb4d41c50859594f85</code>，詞庫版本字串 <code>1.0.21-win11-2026</code>，由上游 release <code>v1.0.21</code> 嘅 <code>KeyKeyWin-Portable-1.0.21-win11.zip</code>（SHA-256 <code>5f9e3f448eb48c324f4a370ebcbec830706046c99d6eff31d17f8a107221bd47</code>）抽出。**改動內容**只有三項：① 只保留粵語單字組（<code>@C:</code>、<code>@CT:</code>、<code>@CR:</code>、<code>@CP:</code>、<code>@CI:</code>）同粵語 bigram，共 389,409 個單字項、11,092 條 bigram；② 用上游同一個序列化器重新寫出；③ 加入上游 <code>Generic-NewYale-cin</code> 對照組（2,488 個 key），令新耶魯方案可以喺網頁用。冇刪減候選、冇量化、冇改頻率同次序。原始 <code>.klm</code> 唔入庫、唔隨網站發佈，只在建置時讀取並校驗 SHA-256。</p>
+    <p>詞庫內粵語讀音由上游過濾同正規化自 <a href="https://github.com/rime/rime-cantonese">rime/rime-cantonese</a> @ <code>259f0e48bba840c3a2e0d117539e96937f3d89bc</code>（CC BY 4.0，鳴謝 Cantonese Computational Linguistics Infrastructure Development Workgroup (CanCLID) 同 Rime Cantonese contributors；不表示他們認可本專案）同 <a href="https://github.com/yuetyam/jyutping">yuetyam/jyutping</a> @ <code>d9bcc17fa49ae3398b68cae81e2188d568f7c614</code>（CC0 1.0）。上游列出嘅完整語料清單同「Changes Made」聲明見 <a href="https://github.com/keithligh/KeyKeyWin/blob/396e75635e871be6e123c6919c6ee4f672fcd0eb/THIRD_PARTY_NOTICES.md">THIRD_PARTY_NOTICES.md</a>；上面新耶魯一節嘅鳴謝同樣適用於本詞庫。</p>
+    <h2>MIT License，KeyKeyWin</h2>
+    <pre>Copyright (c) 2026 Keith Li and KeyKeyWin Contributors.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
+    <h2>Brotli 解壓：brotli-decompressor（BSD-3-Clause）</h2>
+    <p>詞庫 <code>data/smartcantonese.lex</code> 以 Brotli（quality 11）壓縮隨網站發佈，由編譯入 <code>data/smartcantonese.wasm</code> 嘅 <a href="https://crates.io/crates/brotli-decompressor">brotli-decompressor</a> 6.4.2 喺瀏覽器內解壓。呢個係本專案唯一額外嘅 crate 依賴（上游 KeyKeyWin 引擎本身零 crate），非 copyleft，授權欄標示 <code>BSD-3-Clause/MIT</code>，隨 crate 附帶嘅授權全文如下：</p>
+    <pre>Copyright (c) 2016 Dropbox, Inc.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.</pre>
+    <h2>NewYale 編製聲明</h2>
+    <p>Copyright (c) 2026 Keith Li. Clean-room phonological rules, generator, and compilation: MIT License. Adapted Material derived from Rime Cantonese character readings: CC BY 4.0. Above source and contributor notices are retained.</p>
+  </main>
+</body>
+</html>

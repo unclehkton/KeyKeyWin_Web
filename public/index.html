@@ -1,0 +1,152 @@
+<!doctype html>
+<!-- Hierarchy: composed text with its Copy/clear row sit directly under the editor; composition
+     and candidates follow; mode, privacy and import are tertiary. One primary action. System color
+     tokens (Canvas, CanvasText, Highlight) plus an 8/16/24/32 spacing scale. On a phone the
+     composition bar (#composition) sticks to the bottom of the visual viewport, above the
+     on-screen keyboard; the editor is three rows tall. -->
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23242424'/%3E%3Ctext x='32' y='46' text-anchor='middle' font-size='42' fill='white'%3EK%3C/text%3E%3C/svg%3E">
+  <title>KeyKey 網頁輸入法 ｜ 免安裝</title>
+  <meta name="description" content="免安裝嘅網頁粵語輸入法：喺瀏覽器直接打智慧粵語整句、新耶魯、鬆馳粵拼。全部喺你部機處理，唔上傳、唔儲存你打過嘅字，公用電腦都用得。">
+  <link rel="canonical" href="https://keykeyweb.pages.dev/">
+  <meta name="robots" content="index,follow">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="KeyKey 網頁輸入法">
+  <meta property="og:title" content="KeyKey 網頁輸入法 ｜ 免安裝">
+  <meta property="og:description" content="免安裝嘅網頁粵語輸入法：喺瀏覽器直接打智慧粵語整句、新耶魯、鬆馳粵拼。全部喺你部機處理，唔上傳、唔儲存你打過嘅字，公用電腦都用得。">
+  <meta property="og:url" content="https://keykeyweb.pages.dev/">
+  <meta property="og:locale" content="zh_HK">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="KeyKey 網頁輸入法 ｜ 免安裝">
+  <meta name="twitter:description" content="免安裝嘅網頁粵語輸入法：喺瀏覽器直接打智慧粵語整句、新耶魯、鬆馳粵拼。全部喺你部機處理，唔上傳、唔儲存你打過嘅字，公用電腦都用得。">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./upstream.js"></script>
+  <script type="module" src="./app.js"></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "KeyKey 網頁輸入法",
+    "url": "https://keykeyweb.pages.dev/",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Any",
+    "inLanguage": "zh-Hant",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "HKD" }
+  }
+  </script>
+</head>
+<body>
+  <main class="layout">
+    <header>
+      <div>
+        <p class="eyebrow">KeyKeyWeb · 瀏覽器粵語輸入法</p>
+        <h1>打好字，複製就得。</h1>
+        <p class="subtle">全部喺你部機處理：唔會上傳，亦唔會儲存你打過嘅字。</p>
+      </div>
+    </header>
+
+    <section class="workspace" aria-label="打字區">
+      <div class="toolbar">
+        <div class="modes" id="modes" role="group" aria-label="揀輸入法">
+          <button type="button" data-mode="smart" aria-pressed="true">智慧粵語</button>
+          <button type="button" data-mode="newyale" aria-pressed="false">新耶魯</button>
+          <button type="button" data-mode="relaxhk" aria-pressed="false">鬆馳粵拼</button>
+        </div>
+        <label class="scheme" id="scheme-label" for="scheme" hidden>拼音方案
+          <select id="scheme"></select>
+        </label>
+        <label class="abbrev" id="abbrev-label" for="abbrev" hidden title="用詞語初聲字母簡寫，例如 mgs 出「唔該晒」">簡拼
+          <input id="abbrev" type="checkbox" checked>
+        </label>
+        <span id="loading" class="subtle" role="status" aria-live="polite">準備載入智慧粵語…</span>
+      </div>
+
+      <label for="editor" class="label">打好嘅文字</label>
+      <textarea id="editor" rows="3" placeholder="喺呢度打字，或者用下面嘅輸入碼欄…" spellcheck="false" autocomplete="off"></textarea>
+      <div class="editor-meta">
+        <span id="count">0 字</span>
+        <span class="subtle">Ctrl+\ 切換輸入法</span>
+      </div>
+
+      <div class="actions">
+        <button id="copy" class="primary" type="button">複製文字</button>
+        <button id="clear" type="button">清除文字</button>
+        <span id="feedback" role="status" aria-live="polite"></span>
+      </div>
+
+      <div class="composition" id="composition">
+        <label for="code" class="label">目前輸入碼 <span class="subtle">（手機可喺呢度打碼）</span></label>
+        <input id="code" type="text" inputmode="text" autocorrect="off" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="輸入字母揀字">
+        <p id="composed" class="composed" hidden></p>
+        <div class="candidate-heading">
+          <span class="label">候選字</span>
+          <span id="page" class="subtle"></span>
+        </div>
+        <div id="candidates" class="candidates" role="group" aria-label="候選字"></div>
+        <div class="pager">
+          <button id="previous-page" type="button" disabled>上一頁</button>
+          <button id="next-page" type="button" disabled>下一頁</button>
+        </div>
+        <p id="candidate-status" class="sr-only" role="status" aria-live="polite"></p>
+        <p class="hint">按 1–9、0 或㩒候選字；Space / Enter 出當頁第一個候選（智慧粵語會先出整句），, . / PageUp / PageDown 翻頁。冇候選字時保留輸入碼，可以用 Backspace 修改。智慧粵語嘅「簡拼」預設開，可以打詞語初聲字母（例如 mgs 出「唔該晒」），喺上方閂咗就只用完整拼音。</p>
+      </div>
+    </section>
+
+    <details class="settings">
+      <summary>私隱及自訂輸入法</summary>
+      <div class="settings-body">
+        <p class="subtle">網站唔會儲存你打過嘅字或選字紀錄：所有資料只留喺今次開頁嘅記憶，關頁或 reload 即忘，亦冇任何瀏覽器本機儲存。公用電腦都唔會留低痕跡。</p>
+        <p class="subtle">今次開頁揀過嘅字，喺同一輸入碼嘅候選次序會排前啲；只有內建碼表（新耶魯、鬆馳粵拼）參與，自訂碼表唔會記錄。</p>
+        <label class="import-label" for="import-cin">匯入自訂 .cin（只喺今次開頁有效）</label>
+        <input id="import-cin" type="file" accept=".cin,text/plain">
+        <p id="import-status" role="status" aria-live="polite" class="subtle"></p>
+      </div>
+    </details>
+
+    <section class="faq" aria-labelledby="faq-heading">
+      <h2 id="faq-heading">常見問題</h2>
+      <details class="settings">
+        <summary>咩係 KeyKey 網頁輸入法？</summary>
+        <div class="settings-body">
+          <p class="subtle">KeyKey 網頁輸入法係一個喺瀏覽器入面打粵語嘅工具。開網頁、打字母揀字、㩒複製，就貼得去任何地方。碼表源自桌上版 KeyKeyWin，改成唔使安裝嘅純網頁版本。</p>
+        </div>
+      </details>
+      <details class="settings">
+        <summary>而家有邊啲輸入法？</summary>
+        <div class="settings-body">
+          <p class="subtle">而家有智慧粵語整句（預設）同新耶魯、鬆馳粵拼兩種查表輸入法，可以喺打字區上方或按 Ctrl+\ 切換。智慧粵語支援新耶魯、耶魯、劉錫祥、教院同粵拼五種拼音方案，喺打字區上方揀。</p>
+        </div>
+      </details>
+      <details class="settings">
+        <summary>點解話免安裝？</summary>
+        <div class="settings-body">
+          <p class="subtle">唔使下載，亦唔使裝 app 或者系統輸入法引擎。任何有現代瀏覽器嘅電腦、平板同行動裝置，開個網址就用得；用完閂咗個頁就得，部機唔會多咗個程式。</p>
+        </div>
+      </details>
+      <details class="settings">
+        <summary>你哋點處理私隱？</summary>
+        <div class="settings-body">
+          <p class="subtle">你打嘅字同揀字紀錄只留喺今次開頁嘅記憶，唔會上傳去任何伺服器，亦唔會寫入 cookie 或任何瀏覽器本機儲存。除咗下載網站自己嘅 HTML、CSS、JS 同碼表，冇其他網絡請求、analytics 或 telemetry。關頁或 reload 就會全部忘記。</p>
+        </div>
+      </details>
+      <details class="settings">
+        <summary>公用電腦都用得？</summary>
+        <div class="settings-body">
+          <p class="subtle">喺圖書館、網吧或者朋友部電腦，開個網址就打得，唔使登入、唔使裝嘢；網站唔寫入任何本機儲存，閂頁就唔會留低痕跡。要留意嘅係，複製咗嘅文字仍然會留喺系統剪貼簿，用完最好清一清。</p>
+        </div>
+      </details>
+    </section>
+
+    <footer>
+      <p>碼表、詞庫同整句引擎源自桌上版 <a href="https://github.com/keithligh/KeyKeyWin" data-upstream-link>KeyKeyWin</a>（MIT，Keith Li）；智慧粵語用 KeyKeyLexicon.klm，新耶魯同鬆馳粵拼用上游 DataTables。本網站參照 <span data-upstream-reference>KeyKeyWin 上游版本</span>。<a href="./attribution.html">完整授權與語料鳴謝</a>。</p>
+      <p>NewYale（keithligh/NewYale，MIT / CC-BY-4.0，CanCLID 與 Rime Cantonese 貢獻者）；RelaxHK（Keith Li，MIT）。</p>
+      <p>本專案唔係 KeyKeyWin 或 NewYale 官方產品。</p>
+    </footer>
+  </main>
+</body>
+</html>
