@@ -140,7 +140,7 @@ test('the shipped smart artifacts are present, single-file and inside the budget
   for (const [name, size] of [['lexicon', lexicon.length], ['wasm', wasm.length]])
     assert.ok(size < 25 * 1024 * 1024, `${name} exceeds the 25 MiB per-file limit`);
   assert.ok(lexicon.length < 6 * 1024 * 1024, 'the lexicon download must stay in the low single-digit MB');
-  assert.equal(manifest.source.sha256, 'a73a89ab9f360eef4e748f206bf67bf8c127efda513444bb4d41c50859594f85');
-  assert.equal(manifest.unigram_entries, 389409);
-  assert.equal(manifest.bigram_entries, 11092);
+  assert.equal(manifest.source.sha256, '18846f0536592aec882639c8b449fbf7a2f63c2277b14daa1dcef496c22160ae');
+  assert.equal(manifest.unigram_entries, 462015);
+  assert.equal(manifest.bigram_entries, 11106);
 });

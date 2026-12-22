@@ -193,7 +193,7 @@ self.onmessage = event => {
   try {
     switch (message.type) {
       case 'reset':
-        scheme = message.scheme in SCHEME_IDS ? SCHEME_IDS[message.scheme] : SCHEME_IDS.newyale;
+        scheme = Object.hasOwn(SCHEME_IDS, message.scheme) ? SCHEME_IDS[message.scheme] : SCHEME_IDS.newyale;
         // Set the switch before the reset so the fresh composer starts with it.
         if (typeof message.abbreviations === 'boolean')
           wasm.kk_set_abbreviations(message.abbreviations ? 1 : 0);

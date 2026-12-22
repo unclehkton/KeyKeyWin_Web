@@ -1,5 +1,5 @@
 import { loadCinFile } from './import.js';
-import { createIndex, queryCandidates, step } from './core.js';
+import { createIndex, pageDirectionForKey, queryCandidates, step } from './core.js';
 import { createSessionLearning } from './session.js';
 import { createSmartClient, SMART_SCHEMES } from './smart.js';
 import {
@@ -383,7 +383,8 @@ function dispatch(event) {
 }
 // Key handling for SmartCantonese. The engine owns the composition; this maps the editing keys the
 // desktop session uses (digits select, Space/Enter commit, Backspace breaks a syllable, Esc drops
-// it) and leaves paging to the same , . / PageUp PageDown set as the table modes.
+// it) and leaves paging to the same , . / PageUp PageDown (plus ArrowUp/ArrowDown) set as the
+// table modes.
 function dispatchSmart(event) {
   const composing = Boolean(state.composition);
   if (event.type === 'letter') { smartFeed(event.value); return true; }
@@ -428,8 +429,7 @@ function handleSmartKeys(event, inCode) {
   // A commit is already in flight. Text keys queue behind it in press order, so they cannot
   // insert ahead of the asynchronous commit; letters, apostrophe and the pager keys keep their
   // usual meanings.
-  const pagerKey = event.key === ',' || event.key === '.' || event.key === '/'
-    || event.key === 'PageUp' || event.key === 'PageDown';
+  const pagerKey = pageDirectionForKey(event.key) !== 0;
   // A select is already in flight: the composition is spent, so a second digit is neither a new
   // selection nor text to queue for it. Drop it until the reply.
   if (pendingSelect !== null && /^[0-9]$/.test(event.key)) return true;
@@ -472,8 +472,8 @@ function handleSmartKeys(event, inCode) {
     smartCommit(event.shiftKey);
     return true;
   }
-  if (event.key === ',' || event.key === 'PageUp') return dispatchSmart({ type: 'page', direction: -1 });
-  if (event.key === '.' || event.key === '/' || event.key === 'PageDown') return dispatchSmart({ type: 'page', direction: 1 });
+  const pageDirection = pageDirectionForKey(event.key);
+  if (pageDirection) return dispatchSmart({ type: 'page', direction: pageDirection });
   // Any other printable key commits the sentence first; the character queues behind that commit
   // so the two keep their order even though the commit is asynchronous.
   if (composing && event.key.length === 1) {
@@ -552,8 +552,10 @@ function handleKeys(event) {
   } else if (event.key === 'Escape') command = { type: 'escape' };
   else if (event.key === ' ' || event.key === 'Spacebar') command = { type: 'space' };
   else if (event.key === 'Enter') command = { type: 'enter' };
-  else if (event.key === ',' || event.key === 'PageUp') command = { type: 'page', direction: -1 };
-  else if (event.key === '.' || event.key === '/' || event.key === 'PageDown') command = { type: 'page', direction: 1 };
+  else {
+    const pageDirection = pageDirectionForKey(event.key);
+    if (pageDirection) command = { type: 'page', direction: pageDirection };
+  }
   if (command && dispatch(command)) event.preventDefault();
 }
 document.addEventListener('keydown', event => {

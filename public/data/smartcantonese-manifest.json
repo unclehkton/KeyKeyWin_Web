@@ -1,22 +1,22 @@
 {
-  "version": "1.0.21-win11-2026-keykeyweb",
+  "version": "1.0.25-win11-2026-keykeyweb",
   "source": {
     "file": "KeyKeyLexicon.klm",
-    "bytes": 37679824,
-    "sha256": "a73a89ab9f360eef4e748f206bf67bf8c127efda513444bb4d41c50859594f85"
+    "bytes": 40783744,
+    "sha256": "18846f0536592aec882639c8b449fbf7a2f63c2277b14daa1dcef496c22160ae"
   },
-  "unigram_entries": 389409,
-  "unigram_groups": 267117,
-  "bigram_entries": 11092,
+  "unigram_entries": 462015,
+  "unigram_groups": 278158,
+  "bigram_entries": 11106,
   "lexicon": {
     "file": "smartcantonese.lex",
     "codec": "brotli",
-    "uncompressed_bytes": 19726752,
-    "compressed_bytes": 4627510,
-    "compressed_sha256": "977ef0f5b2e997db0d2a20cb387485406c0c96bac07142981dc99bdc7bdce9c8"
+    "uncompressed_bytes": 22606552,
+    "compressed_bytes": 5398371,
+    "compressed_sha256": "775122545d1e533f033c9ed2ed34b00daec264c8c35d35a3a66beeb5eaa2a0df"
   },
   "wasm": {
-    "bytes": 714038,
-    "sha256": "d4e6149769943287e869b2a3e18e9449f8a97f65c164e1ed8b68bd3e3da207ac"
+    "bytes": 773690,
+    "sha256": "06cfab27044e4ac4ab0773cc1197424ca04c9ba85802215d7c0046fd4d3a0feb"
   }
 }

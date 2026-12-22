@@ -679,18 +679,62 @@ impl CinTable {
         match_one: Option<char>,
         match_zero_or_more: Option<char>,
     ) -> Option<String> {
+        self.keyname_for_stroke5_aware(key, match_one, match_zero_or_more, false)
+    }
+
+    pub fn keyname_for_stroke5_aware(
+        &self,
+        key: &str,
+        match_one: Option<char>,
+        match_zero_or_more: Option<char>,
+        stroke5_uiojkl: bool,
+    ) -> Option<String> {
         let norm = self.normalize_key(key);
+        if self.id.eq_ignore_ascii_case("Generic-stroke5-cin") {
+            if stroke5_uiojkl {
+                match norm.as_str() {
+                    "u" => return Some("一".to_string()),
+                    "i" => return Some("丨".to_string()),
+                    "o" => return Some("丿".to_string()),
+                    "j" => return Some("丶".to_string()),
+                    "k" => return Some("乛".to_string()),
+                    "l" => {
+                        return if match_zero_or_more.is_some() {
+                            Some("＊".to_string())
+                        } else {
+                            None
+                        };
+                    }
+                    _ => {}
+                }
+            } else {
+                match norm.as_str() {
+                    "j" => return Some("一".to_string()),
+                    "k" => return Some("丨".to_string()),
+                    "l" => return Some("丿".to_string()),
+                    "u" => return Some("丶".to_string()),
+                    "i" => return Some("乛".to_string()),
+                    "o" => {
+                        return if match_zero_or_more.is_some() {
+                            Some("＊".to_string())
+                        } else {
+                            None
+                        };
+                    }
+                    _ => {}
+                }
+            }
+        }
         if let Some(v) = self.keynames.get(&norm) {
             return Some(v.clone());
         }
         if self.id.eq_ignore_ascii_case("Generic-stroke5-cin") {
             let mapped = match norm.as_str() {
-                "h" | "w" | "j" => Some("一"),
-                "s" | "k" => Some("丨"),
-                "p" | "a" | "l" => Some("丿"),
-                "n" | "d" | "u" => Some("丶"),
-                "z" | "i" => Some("乛"),
-                "o" if match_zero_or_more.is_some() => Some("＊"),
+                "h" | "w" => Some("一"),
+                "s" => Some("丨"),
+                "p" | "a" => Some("丿"),
+                "n" | "d" => Some("丶"),
+                "z" => Some("乛"),
                 _ => None,
             };
             if let Some(g) = mapped {
@@ -712,8 +756,19 @@ impl CinTable {
         match_one: Option<char>,
         match_zero_or_more: Option<char>,
     ) -> bool {
+        self.is_valid_key_stroke5_aware(ch, match_one, match_zero_or_more, false)
+    }
+
+    pub fn is_valid_key_stroke5_aware(
+        &self,
+        ch: char,
+        match_one: Option<char>,
+        match_zero_or_more: Option<char>,
+        stroke5_uiojkl: bool,
+    ) -> bool {
         let s = ch.to_string();
-        self.keyname_for(&s, match_one, match_zero_or_more).is_some()
+        self.keyname_for_stroke5_aware(&s, match_one, match_zero_or_more, stroke5_uiojkl)
+            .is_some()
     }
 
     pub fn is_end_key(&self, ch: char) -> bool {
@@ -726,6 +781,16 @@ impl CinTable {
         match_one: Option<char>,
         match_zero_or_more: Option<char>,
     ) -> String {
+        self.combine_reading_stroke5_aware(keys, match_one, match_zero_or_more, false)
+    }
+
+    pub fn combine_reading_stroke5_aware(
+        &self,
+        keys: &[char],
+        match_one: Option<char>,
+        match_zero_or_more: Option<char>,
+        stroke5_uiojkl: bool,
+    ) -> String {
         // Greedy longest-prefix match over `%keyname` (matching `OVIMGenericContext::combineReading`).
         let mut out = String::new();
         let mut i = 0;
@@ -733,7 +798,12 @@ impl CinTable {
             let mut matched = false;
             for end in (i + 1..=keys.len()).rev() {
                 let slice_str: String = keys[i..end].iter().collect();
-                if let Some(name) = self.keyname_for(&slice_str, match_one, match_zero_or_more) {
+                if let Some(name) = self.keyname_for_stroke5_aware(
+                    &slice_str,
+                    match_one,
+                    match_zero_or_more,
+                    stroke5_uiojkl,
+                ) {
                     out.push_str(&name);
                     i = end;
                     matched = true;

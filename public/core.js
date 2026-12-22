@@ -13,6 +13,14 @@ export function createIndex(keys) {
   return { keys, sorted: Object.keys(keys).sort() };
 }
 
+// Candidate paging keys shared by the table and SmartCantonese modes. ArrowUp/ArrowDown only page
+// while a composition exists; callers leave the default caret movement alone otherwise.
+export function pageDirectionForKey(key) {
+  if (key === ',' || key === 'PageUp' || key === 'ArrowUp') return -1;
+  if (key === '.' || key === '/' || key === 'PageDown' || key === 'ArrowDown') return 1;
+  return 0;
+}
+
 export function queryCandidates(index, prefix, counts = Object.create(null)) {
   if (!prefix) return [];
   const results = [];

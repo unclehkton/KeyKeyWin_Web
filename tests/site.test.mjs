@@ -11,7 +11,7 @@ test('site publishes usable attribution, 404, CSP and local favicon', async () =
   const headers = await readFile(publicFile('_headers'), 'utf8');
   assert.match(index, /href="\.\/attribution\.html"/);
   assert.match(attribution, /href="\.\/style\.css"/);
-  assert.match(attribution, /c3f33bed0fd11e1f0ffae16903d45d938cf288deef783f474dd066e3dbeaacfb/);
+  assert.match(attribution, /35dd30519e4b092bdbc7ba80fbacfc0c7b0b5368306b5c4b713a78e36ddff2b0/);
   assert.match(attribution, /a71a0b5b20e058a3ac337848d49c834e3e6e821e653fb6638ea7aad926c03530/);
   assert.match(attribution, /Copyright \(c\) 2026 Keith Li and KeyKeyWin Contributors/);
   assert.match(attribution, /NewYale 編製聲明/);
@@ -27,7 +27,11 @@ test('site publishes usable attribution, 404, CSP and local favicon', async () =
 test('code input and touch paging have safe defaults', async () => {
   const html = await readFile(publicFile('index.html'), 'utf8');
   const app = await readFile(publicFile('app.js'), 'utf8');
-  assert.match(html, /id="code"[^>]*autocorrect="off"[^>]*autocapitalize="none"[^>]*autocomplete="off"[^>]*spellcheck="false"/);
+  // Both typing fields opt out of autocorrect and autocapitalisation: a browser must not rewrite
+  // Cantonese text or replace a romanisation the user typed.
+  for (const id of ['editor', 'code'])
+    assert.match(html, new RegExp(`id="${id}"[^>]*autocorrect="off"[^>]*autocapitalize="none"[^>]*autocomplete="off"[^>]*spellcheck="false"`),
+      `#${id} disables autocorrect, autocapitalisation and spellcheck`);
   assert.match(html, /id="previous-page"/);
   assert.match(html, /id="next-page"/);
   // Candidate page and empty results are announced through a polite live region.
@@ -36,6 +40,13 @@ test('code input and touch paging have safe defaults', async () => {
   assert.match(app, /code\.value !== state\.composition/);
   assert.match(app, /interpretCodeInput/);
   assert.match(app, /file\.arrayBuffer|loadCinFile\(file\)/);
+  // ArrowUp/ArrowDown share the candidate pager through one helper in both modes; a key that
+  // returns false from the handler leaves the browser's own caret movement in place.
+  assert.match(app, /import \{ createIndex, pageDirectionForKey, queryCandidates, step \} from '\.\/core\.js'/);
+  assert.match(app, /const pagerKey = pageDirectionForKey\(event\.key\) !== 0;/);
+  assert.equal((app.match(/const pageDirection = pageDirectionForKey\(event\.key\);/g) ?? []).length, 2);
+  assert.match(app, /if \(handleSmartKeys\(event, inCode\)\) event\.preventDefault\(\);/);
+  assert.match(app, /if \(command && dispatch\(command\)\) event\.preventDefault\(\);/);
 });
 
 test('the tap guard, paging window and hover fallback are wired', async () => {

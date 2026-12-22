@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseCin, MAX_CANDIDATES_PER_KEY } from '../public/cin.js';
-import { createIndex, lowerBound, queryCandidates, step } from '../public/core.js';
+import { createIndex, lowerBound, pageDirectionForKey, queryCandidates, step } from '../public/core.js';
 import { createSessionLearning } from '../public/session.js';
 import {
   interpretCodeInput, createTapGuard, settleDeferredInput,
@@ -116,6 +116,27 @@ test('session learning counts stay prototype-safe', () => {
   assert.equal(Object.getPrototypeOf(unlearned), null);
   assert.equal(unlearned.someone, undefined, 'an unlearned table reads as empty');
   assert.equal({}.polluted, undefined);
+});
+
+test('arrow keys page candidates only while composing', () => {
+  assert.equal(pageDirectionForKey('ArrowUp'), -1);
+  assert.equal(pageDirectionForKey('ArrowDown'), 1);
+  assert.equal(pageDirectionForKey(','), -1);
+  assert.equal(pageDirectionForKey('PageUp'), -1);
+  assert.equal(pageDirectionForKey('.'), 1);
+  assert.equal(pageDirectionForKey('PageDown'), 1);
+  assert.equal(pageDirectionForKey('/'), 1);
+  for (const key of ['ArrowLeft', 'ArrowRight', 'a', 'Enter', 'Home'])
+    assert.equal(pageDirectionForKey(key), 0, `${key} is not a paging key`);
+
+  const lookup = value => value === 'a' ? Array.from({ length: 12 }, (_, n) => ({ key: 'a', value: `字${n}` })) : [];
+  // With no composition the page step is not handled, so the caller keeps the native caret move.
+  assert.equal(step({ composition: '', page: 0 }, { type: 'page', direction: 1 }, lookup).handled, false);
+  assert.equal(step({ composition: '', page: 0 }, { type: 'page', direction: -1 }, lookup).handled, false);
+  // While composing, ArrowDown and ArrowUp move one page and clamp at both ends.
+  assert.equal(step({ composition: 'a', page: 0 }, { type: 'page', direction: pageDirectionForKey('ArrowDown') }, lookup).state.page, 1);
+  assert.equal(step({ composition: 'a', page: 1 }, { type: 'page', direction: pageDirectionForKey('ArrowUp') }, lookup).state.page, 0);
+  assert.equal(step({ composition: 'a', page: 0 }, { type: 'page', direction: pageDirectionForKey('ArrowUp') }, lookup).state.page, 0);
 });
 
 test('IME state transitions cover composition, selection, page and editing', () => {

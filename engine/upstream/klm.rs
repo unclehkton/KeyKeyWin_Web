@@ -471,7 +471,7 @@ impl LexiconStore {
             }
         }
 
-        let mut version = String::from("1.0.21-win11");
+        let mut version = String::from("1.0.25-win11");
         if db.has_table("cooked_information")? {
             if let Ok(mut st) = db.prepare("SELECT value FROM cooked_information WHERE key = 'version' LIMIT 1") {
                 if let Ok(StepResult::Row) = st.step() {

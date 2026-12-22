@@ -16,6 +16,14 @@ const arrayBufferOf = async url => {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
 };
 
+test('the worker accepts a scheme only from its own id table', async () => {
+  // A plain `in` check also accepts inherited names such as `constructor` or `toString`, whose
+  // lookup yields a function instead of a scheme id. Only own keys may pick a scheme.
+  const worker = await readFile(workerUrl, 'utf8');
+  assert.match(worker, /Object\.hasOwn\(SCHEME_IDS, message\.scheme\)/);
+  assert.doesNotMatch(worker, /message\.scheme in SCHEME_IDS/);
+});
+
 test('the worker loads the two artifacts once and then echoes the request tags', async () => {
   const messages = [];
   const fetches = [];
@@ -42,7 +50,7 @@ test('the worker loads the two artifacts once and then echoes the request tags',
   assert.ok(ready, `no ready message: ${JSON.stringify(messages).slice(0, 300)}`);
   assert.deepEqual([...fetches].sort(), ['./data/smartcantonese.lex', './data/smartcantonese.wasm']);
   assert.equal(fetches.length, 2, 'exactly one request per artifact');
-  assert.equal(ready.info.unigram_count, 389409);
+  assert.equal(ready.info.unigram_count, 462015);
 
   // Every snapshot carries the request's epoch and sequence straight back, whatever the request
   // carried.

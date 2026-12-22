@@ -1,7 +1,7 @@
 //! KeyKeyWeb Phase 2: the SmartCantonese (智慧粵語) engine for the browser.
 //!
 //! The decoding modules (`cantonese`, `viterbi`, `klm`, `mandarin`, `cin`, `tc2sc`) are the
-//! **unmodified** upstream files from `keithligh/KeyKeyWin` @ 396e756, pulled in by `#[path]`. Only
+//! **unmodified** upstream files from `keithligh/KeyKeyWin` @ 1730277, pulled in by `#[path]`. Only
 //! the two Windows-bound seams are replaced, plus the new driver and the wasm ABI:
 //!
 //! * [`win_ffi`] — a substitute for the `winsqlite3` + Win32 memory-mapping layer. The web build

@@ -9,7 +9,7 @@
 ### [立即試用 · keykeyweb.pages.dev →](https://keykeyweb.pages.dev/)
 
 [![MIT](https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square)](./LICENSE)
-[![上游 v1.0.21](https://img.shields.io/badge/upstream-v1.0.21-4D6BFE?style=flat-square)](https://github.com/keithligh/KeyKeyWin/releases/tag/v1.0.21)
+[![上游 v1.0.25](https://img.shields.io/badge/upstream-v1.0.25-4D6BFE?style=flat-square)](https://github.com/keithligh/KeyKeyWin/releases/tag/v1.0.25)
 [![免安裝](https://img.shields.io/badge/install-none-brightgreen?style=flat-square)](https://keykeyweb.pages.dev/)
 [![全本地](https://img.shields.io/badge/privacy-local--only-success?style=flat-square)](https://keykeyweb.pages.dev/)
 [![零儲存](https://img.shields.io/badge/storage-zero-informational?style=flat-square)](https://keykeyweb.pages.dev/)
@@ -137,10 +137,10 @@ KeyKey 網頁版想守住「我手寫我口」：打開瀏覽器，打粵拼，�
 | `Shift + Enter` | 智慧粵語：出返原始輸入碼，唔轉字 |
 | `Backspace` | 查表模式刪一個字母；智慧粵語拆一個音節再重組 |
 | `Esc` | 清走目前組字（唔會清除已打好嘅文字） |
-| `,`／`PageUp` | 上一頁候選 |
-| `.`／`/`／`PageDown` | 下一頁候選 |
+| `↑`／`,`／`PageUp` | 上一頁候選 |
+| `↓`／`.`／`/`／`PageDown` | 下一頁候選 |
 
-查表模式冇候選字時，`Space`／`Enter` 會保留輸入碼，唔會靜默刪走；請用 `Backspace` 修改。快捷鍵只喺組字或對應模式有作用，平時打字唔會攔截你嘅標點同數字。
+查表模式冇候選字時，`Space`／`Enter` 會保留輸入碼，唔會靜默刪走；請用 `Backspace` 修改。快捷鍵只喺組字或對應模式有作用，平時打字唔會攔截你嘅標點同數字。方向鍵上下只喺組字期間翻頁；冇組字時會照常移動游標。
 
 ## 私隱
 
@@ -157,7 +157,7 @@ KeyKey 網頁輸入法建基於 [keithligh/KeyKeyWin](https://github.com/keithli
 
 | 項目 | 資料 |
 | :--- | :--- |
-| 參照版本 | KeyKeyWin `v1.0.21`（2026-12-21 release，commit [`396e756`](https://github.com/keithligh/KeyKeyWin/commit/396e75635e871be6e123c6919c6ee4f672fcd0eb)） |
+| 參照版本 | KeyKeyWin `v1.0.25`（2026-12-22 release，commit [`1730277`](https://github.com/keithligh/KeyKeyWin/commit/173027760a8b74ce9faa15d76505c5f7abc90266)） |
 | 桌面版 | [KeyKeyWin for Windows 11](https://github.com/keithligh/KeyKeyWin)（Windows 系統輸入法） |
 | macOS 版 | [KeyKeyMac](https://github.com/keithligh/KeyKeyMac)（macOS 原生輸入法） |
 | 授權 | 上游程式碼、碼表同詞庫採 MIT（© Keith Li）；新耶魯改編資料同部分語料另有 CC BY 4.0／CC0 鳴謝 |
@@ -199,13 +199,13 @@ node scripts/check-size.mjs
 >
 > *KeyKeyWin created by Keith Li, follow me on [LinkedIn](https://www.linkedin.com/in/keithlihk/) or [keithli.com](https://keithli.com).*
 
-> KeyKeyWin 以 MIT 開源授權釋出，衷心期望它能陪伴用家與開發者走過未來二十年甚至更長的日子。誠摯歡迎各位開發者研究、改編或 Fork 本專案。若你以此為基礎建立分支或衍生作品，除了依 MIT 條款保留 [LICENSE.txt](https://github.com/keithligh/KeyKeyWin/blob/396e75635e871be6e123c6919c6ee4f672fcd0eb/LICENSE.txt) 外，若能一併保留上述原作者署名，將非常感激。
+> KeyKeyWin 以 MIT 開源授權釋出，衷心期望它能陪伴用家與開發者走過未來二十年甚至更長的日子。誠摯歡迎各位開發者研究、改編或 Fork 本專案。若你以此為基礎建立分支或衍生作品，除了依 MIT 條款保留 [LICENSE.txt](https://github.com/keithligh/KeyKeyWin/blob/173027760a8b74ce9faa15d76505c5f7abc90266/LICENSE.txt) 外，若能一併保留上述原作者署名，將非常感激。
 
 ### 本網頁版
 
 本網頁版嘅 repo 叫 `KeyKeyWin_Web`，本身以 MIT 授權釋出；授權全文見 repo 根目錄嘅 [LICENSE](./LICENSE)。呢個 LICENSE 保留咗上游 Keith Li 嘅版權行，亦加咗本網頁版嘅版權行。
 
-上游嘅授權條款：所有 KeyKeyWin 原始碼均以 MIT 授權釋出，所有編譯詞庫均嚴格採用相容的寬鬆授權純文字資料集（MIT、CC0-1.0、CC-BY-4.0、Apache-2.0；零 BSD-3-Clause）；完整上游出處與 SHA-256 校驗紀錄請參閱上游 [THIRD_PARTY_NOTICES.md](https://github.com/keithligh/KeyKeyWin/blob/396e75635e871be6e123c6919c6ee4f672fcd0eb/THIRD_PARTY_NOTICES.md)。
+上游嘅授權條款：所有 KeyKeyWin 原始碼均以 MIT 授權釋出，所有編譯詞庫均嚴格採用相容的寬鬆授權純文字資料集（MIT、CC0-1.0、CC-BY-4.0、Apache-2.0；零 BSD-3-Clause）；完整上游出處與 SHA-256 校驗紀錄請參閱上游 [THIRD_PARTY_NOTICES.md](https://github.com/keithligh/KeyKeyWin/blob/173027760a8b74ce9faa15d76505c5f7abc90266/THIRD_PARTY_NOTICES.md)。
 
 本網頁版嘅上游程式碼、碼表同詞庫採 MIT（© Keith Li）；新耶魯改編資料同部分語料另有 CC BY 4.0／CC0 鳴謝。完整版本、SHA-256 同授權全文見[授權與鳴謝](https://keykeyweb.pages.dev/attribution.html)。
 

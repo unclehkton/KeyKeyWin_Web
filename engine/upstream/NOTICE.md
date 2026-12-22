@@ -2,15 +2,15 @@
 
 These files are **byte-identical copies** of `EngineRust/src/*.rs` from
 [`keithligh/KeyKeyWin`](https://github.com/keithligh/KeyKeyWin) at commit
-`396e75635e871be6e123c6919c6ee4f672fcd0eb` (release `v1.0.21`, MIT License, © Keith Li).
+`173027760a8b74ce9faa15d76505c5f7abc90266` (release `v1.0.25`, MIT License, © Keith Li).
 
 | file | SHA-256 |
 | --- | --- |
-| `cantonese.rs` | `8b32c70bdc8f54d677ac50c4fba940c31a0d2b921c1de21d01b9470306653730` |
+| `cantonese.rs` | `f0891b28f75003ca67e5778c430495c0f104ae2496d9392ecd289226e73f8b79` |
 | `viterbi.rs` | `26552dab5fce4ccc8e3c5718762f280450e175ae473a301c99ac42563fa2ba89` |
-| `klm.rs` | `4731d1f1cd6dd6b663724d281a9357653a7910100b68dc5109fe0b81b65b98ff` |
+| `klm.rs` | `e61132490b835db8037d4cc1bf3afc7736e4a1455d9f5528143d0eebb46eabe4` |
 | `mandarin.rs` | `dc6a952971ff716d6b6725f892af475e2e0e7e25d789340c34ab07aeb28b4c18` |
-| `cin.rs` | `5c9587b3562a2023054dbf992120ecc8706945fe2e9dd98aec626f211e76fb70` |
+| `cin.rs` | `8bc816d8fa01b40c5089308eeceba25f3652a53e0d46a017eca6e889de647c18` |
 | `tc2sc.rs` | `88670396cf58fd4b24a27231f9ff06d273da8d6b807aa2eec8b6893987741ac8` |
 
 They are included unchanged so the browser build provably runs the upstream Cantonese decoder, not a
@@ -23,7 +23,7 @@ the two Windows-bound seams, plus the driver, the Brotli seam and the wasm ABI, 
 
 `LICENSE.txt` is the upstream MIT licence.
 
-The lexicon used to build the web dictionary (`KeyKeyLexicon.klm`, 37,679,824 bytes, SHA-256
-`a73a89ab9f360eef4e748f206bf67bf8c127efda513444bb4d41c50859594f85`) is a build artifact and is
+The lexicon used to build the web dictionary (`KeyKeyLexicon.klm`, 40,783,744 bytes, SHA-256
+`18846f0536592aec882639c8b449fbf7a2f63c2277b14daa1dcef496c22160ae`) is a build artifact and is
 **not** committed. See `../../README.md` for the build steps and `../../public/attribution.html` for
 the user-facing licensing notes.

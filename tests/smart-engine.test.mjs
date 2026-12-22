@@ -36,11 +36,11 @@ test('the shipped artifacts match the manifest and load the whole Cantonese core
 
   const { info, loadMicros } = await loadEngine({ wasm: WASM, lexicon: LEXICON });
   // The full Cantonese core: no pruning and no quantisation.
-  assert.equal(info.unigram_count, 389409);
-  assert.equal(info.bigram_count, 11092);
+  assert.equal(info.unigram_count, 462015);
+  assert.equal(info.bigram_count, 11106);
   assert.equal(info.unigram_count, manifest.unigram_entries);
   assert.equal(info.bigram_count, manifest.bigram_entries);
-  assert.match(info.version, /^1\.0\.21-win11-2026/);
+  assert.match(info.version, /^1\.0\.25-win11-2026/);
   assert.ok(loadMicros > 0);
 
   // The first load is one lexicon plus one module, and stays far under the product budget.
@@ -137,7 +137,7 @@ test('initial abbreviations are opt-in, immediate, and leave full spellings alon
   };
   // The four experimental sequences named for this page, and the phrase each one should reach.
   const phrases = [
-    ['cls', '扯落水'],
+    ['cl', '出嚟'],
     ['mgs', '唔該晒'],
     ['jhy', '張學友'],
     ['gdw', '廣東話'],
