@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createSmartClient } from '../public/smart.js';
+import { createSmartClient, SMART_INIT_TIMEOUT_MS } from '../public/smart.js';
 
 class FakeWorker {
   constructor(url) {
@@ -166,6 +166,31 @@ test('fail() fires once, tears the worker down, and silences it', () => {
   assert.equal(worker.posted.length, posted, 'a failed client posts nothing');
 });
 
+test('a message queued before a teardown cannot revive a failed or disposed client', () => {
+  for (const teardown of ['fail', 'dispose']) {
+    globalThis.Worker = FakeWorker;
+    const statuses = [];
+    const states = [];
+    const client = createSmartClient({
+      onStatus: phase => statuses.push(phase),
+      onState: message => states.push(message),
+    });
+    const worker = FakeWorker.last;
+    announceReady(worker);
+    const reset = worker.posted.at(-1);
+    // An event already queued keeps the handler it was queued against, even after the teardown.
+    const handler = worker.onmessage;
+    if (teardown === 'fail') client.fail(new Error('boom'));
+    else client.dispose();
+
+    handler({ data: { type: 'status', phase: 'download' } });
+    handler({ data: snapshot({ epoch: reset.epoch, seq: reset.seq, text: '遲到' }) });
+    handler({ data: { type: 'error', message: 'late' } });
+    assert.deepEqual(statuses, [], `${teardown}: no status may arrive after the teardown`);
+    assert.deepEqual(states, [], `${teardown}: no snapshot may arrive after the teardown`);
+  }
+});
+
 test('an error message from the worker fails the client through the same path', () => {
   globalThis.Worker = FakeWorker;
   const errors = [];
@@ -178,6 +203,52 @@ test('an error message from the worker fails the client through the same path', 
   assert.equal(client.failed, true);
   assert.equal(client.ready, false);
   assert.equal(worker.terminated, true);
+});
+
+test('the whole load has a 45s deadline that terminates a hanging worker', async () => {
+  globalThis.Worker = FakeWorker;
+  assert.equal(SMART_INIT_TIMEOUT_MS, 45_000);
+  const errors = [];
+  const states = [];
+  const client = createSmartClient({
+    initTimeoutMs: 25,
+    onError: error => errors.push(error),
+    onState: message => states.push(message),
+  });
+  const worker = FakeWorker.last;
+  assert.equal(client.failed, false, 'the client starts loading');
+
+  await new Promise(resolve => setTimeout(resolve, 80));
+
+  assert.equal(client.failed, true, 'a load that misses the deadline enters the failure state');
+  assert.equal(client.ready, false);
+  assert.equal(worker.terminated, true, 'the hanging worker is terminated');
+  assert.equal(worker.onmessage, null, 'its handlers are silenced');
+  assert.equal(worker.onerror, null);
+  assert.equal(errors.length, 1, 'the timeout is reported exactly once');
+  assert.match(errors[0].message, /逾時/);
+  assert.equal(states.length, 0);
+
+  // The dead client posts nothing, so the page can fall back to a table mode.
+  const posted = worker.posted.length;
+  client.feed('a');
+  client.commit();
+  assert.equal(worker.posted.length, posted);
+});
+
+test('a load that finishes inside the deadline is not failed later', async () => {
+  globalThis.Worker = FakeWorker;
+  const errors = [];
+  const client = createSmartClient({ initTimeoutMs: 25, onError: error => errors.push(error) });
+  const worker = FakeWorker.last;
+  announceReady(worker);
+
+  await new Promise(resolve => setTimeout(resolve, 80));
+
+  assert.equal(client.failed, false, 'the deadline is cleared by readiness');
+  assert.equal(client.ready, true);
+  assert.equal(worker.terminated, false);
+  assert.equal(errors.length, 0);
 });
 
 test('dispose() stops the client and clears readiness', () => {

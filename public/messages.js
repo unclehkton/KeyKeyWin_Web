@@ -11,12 +11,22 @@ export function emptyMessages({ composition, hasIndex, failed }) {
   return { visual: '等待碼表載入…', announcement: '等待碼表載入…' };
 }
 
+// A failure reason followed by the page's advice. The reason can already end in a full stop (the
+// client's timeout does), so the separator is added only when the reason has none of its own.
+// An empty reason still explains itself instead of leaving a colon hanging.
+const SENTENCE_END = /[。！？!?…]$/;
+export function smartFailureStatus(reason) {
+  const text = String(reason ?? '').trim() || '未知錯誤';
+  const stop = SENTENCE_END.test(text) ? '' : '。';
+  return `智慧粵語載入失敗：${text}${stop}可㩒「重試」再試，或改用新耶魯／鬆馳粵拼。`;
+}
+
 // The same three states for the SmartCantonese mode, where the engine loads in the background and
 // the user can keep typing (or switch mode) meanwhile.
 export function smartMessages({ composition, ready, failed }) {
   if (!ready) {
     return failed
-      ? { visual: '智慧粵語載入失敗，可切去新耶魯或鬆馳粵拼', announcement: '智慧粵語載入失敗，可切去新耶魯或鬆馳粵拼。' }
+      ? { visual: '智慧粵語載入失敗，可㩒「重試」或者切去新耶魯或鬆馳粵拼', announcement: '智慧粵語載入失敗，可以㩒「重試」，或者切去新耶魯或鬆馳粵拼。' }
       : { visual: '智慧粵語載入中…（可切去新耶魯或鬆馳粵拼即打）', announcement: '智慧粵語載入中，可以切去新耶魯或鬆馳粵拼即打。' };
   }
   if (!composition) return { visual: '打字母後會顯示候選字', announcement: '打字母後會顯示候選字。' };

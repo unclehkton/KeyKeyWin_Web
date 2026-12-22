@@ -226,6 +226,8 @@ export function createHarness() {
   const abbrev = element('abbrev', 'input');
   abbrev.checked = true;
   const loading = element('loading', 'span');
+  const smartRetry = element('smart-retry', 'button');
+  smartRetry.hidden = true;
   const editor = element('editor', 'textarea');
   const count = element('count', 'span');
   const candidates = element('candidates');
@@ -284,7 +286,7 @@ export function createHarness() {
   const harness = {
     document,
     window,
-    elements: { editor, code, candidates, modes, scheme, schemeLabel, abbrev, abbrevLabel, loading, composed, page, previous, next, status, codeComposition: composition, copy, clear, feedback, importCin, importStatus, count },
+    elements: { editor, code, candidates, modes, scheme, schemeLabel, abbrev, abbrevLabel, loading, smartRetry, composed, page, previous, next, status, codeComposition: composition, copy, clear, feedback, importCin, importStatus, count },
     worker: null,
     async load() {
       globalThis.document = document;
@@ -303,6 +305,8 @@ export function createHarness() {
       harness.worker.onmessage({ data: { type: 'ready', info: {}, timings: {} } });
       return harness.worker.posted.at(-1);
     },
+    // The app can replace a failed client with a fresh one; this reads the newest Worker.
+    latestWorker() { return FakeWorker.last; },
     lastPost(type) {
       return harness.worker.posted.filter(message => message.type === type).at(-1) ?? null;
     },

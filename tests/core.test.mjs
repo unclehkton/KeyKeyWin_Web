@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCin, MAX_CANDIDATES_PER_KEY } from '../public/cin.js';
+import { parseCin, MAX_CANDIDATES_PER_KEY, MAX_CIN_LINES, MAX_CIN_LINE_LENGTH } from '../public/cin.js';
 import { createIndex, lowerBound, pageDirectionForKey, queryCandidates, step } from '../public/core.js';
 import { createSessionLearning } from '../public/session.js';
 import {
@@ -233,6 +233,33 @@ test('import bounds a single key and the total candidate count', async () => {
   const body = Array.from({ length: MAX_CANDIDATES_PER_KEY + 1 }, () => 'a 甲').join('\n');
   const bytes = new TextEncoder().encode(`%chardef begin\n${body}\n%chardef end`);
   await assert.rejects(loadCinFile({ size: bytes.length, arrayBuffer: async () => bytes.buffer }), /每鍵|上限/);
+});
+
+test('.cin line limits reject an oversized file before parsing it', () => {
+  assert.equal(MAX_CIN_LINES, 400000);
+  assert.equal(MAX_CIN_LINE_LENGTH, 8192);
+  // A single line can be longer than the whole largest shipped table's longest line (108 chars),
+  // but it still has a finite bound: an upload cannot make the parser walk an unbounded line.
+  const longLine = `a 甲${' '.repeat(MAX_CIN_LINE_LENGTH)}`;
+  assert.ok(longLine.length > MAX_CIN_LINE_LENGTH);
+  assert.throws(() => parseCin(`%chardef begin\n${longLine}\n%chardef end`), /行長度.*上限/);
+  assert.throws(() => parseCin('%chardef begin\na 甲\nb 乙\n%chardef end', { maxLines: 2 }), /行數.*上限/);
+  assert.throws(() => parseCin('%chardef begin\na 甲\nb 乙\n%chardef end', { maxLineLength: 2 }), /行長度.*上限/);
+});
+
+test('a malicious run of spaces in a candidate parses in linear time', () => {
+  // The old trailing-space regex backtracked over every space at every start position: n spaces
+  // cost O(n²), so a handful of ordinary-looking lines could freeze the page on import. This
+  // candidate has spaces in the middle, where the old regex did its worst, and ends in a
+  // character that must survive.
+  const spaced = `甲${' '.repeat(3000)}乙`;
+  const body = Array.from({ length: 200 }, () => `a ${spaced}`).join('\n');
+  const started = performance.now();
+  const table = parseCin(`%chardef begin\n${body}\n%chardef end`);
+  const elapsed = performance.now() - started;
+  assert.equal(table.a.length, 200);
+  assert.equal(table.a[0], spaced, 'spaces inside a candidate are kept');
+  assert.ok(elapsed < 1_000, `200 lines of 3,000 spaces took ${Math.round(elapsed)}ms`);
 });
 
 test('code field rules keep mobile composition and candidate taps safe', () => {

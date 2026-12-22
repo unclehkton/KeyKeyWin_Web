@@ -6,7 +6,7 @@ import {
   interpretCodeInput, createTapGuard, settleDeferredInput,
   compositionStart, compositionConsume, compositionEnd, compositionSettle, IDLE_COMPOSITION,
 } from './code-input.js';
-import { emptyMessages, smartMessages } from './messages.js';
+import { emptyMessages, smartFailureStatus, smartMessages } from './messages.js';
 
 const modes = [
   ['smart', '智慧粵語'], ['newyale', '新耶魯'], ['relaxhk', '鬆馳粵拼'],
@@ -62,11 +62,13 @@ let spentFieldTimer;
 // already applied to the state, but rebuilding the list now would replace the button under the
 // finger before its click lands, so the render waits for the tap to finish.
 let smartRenderPending = false;
-const smart = createSmartClient({
+const smartHandlers = {
   onStatus(phase) {
     if (mode === 'smart') $('loading').textContent = SMART_STATUS[phase] ?? '載入智慧粵語…';
   },
   onReady() {
+    smartFailed = null;
+    $('smart-retry').hidden = true;
     if (mode === 'smart') {
       $('loading').textContent = '';
       renderSmart();
@@ -74,22 +76,62 @@ const smart = createSmartClient({
   },
   onState: applySmartState,
   onError(error) {
-    smartFailed = error.message;
-    // A trapped engine cannot be trusted, so drop the composition and candidates it left behind:
-    // keeping them would show stale text and let a click select from a dead list.
-    smartState = { text: '', preedit: '', incomplete: false, candidates: [], seq: null };
-    if (mode === 'smart') {
-      state = { composition: '', page: 0 };
-      afterCommit = [];
-      pendingCommit = null;
-      pendingSelect = null;
-      clearSpentField();
-      consumeCodeField();
-      $('loading').textContent = `智慧粵語載入失敗：${error.message}。可改用新耶魯或鬆馳粵拼。`;
-      render();
-    }
+    reportSmartFailure(error?.message);
   },
-});
+};
+// A trapped or unloadable engine cannot be trusted, so drop the composition and candidates it left
+// behind: keeping them would show stale text and let a click select from a dead list. The reason
+// reaches both the status line and the candidate area. A worker can report an empty message, so an
+// empty reason becomes a readable one instead of leaving a colon hanging.
+function reportSmartFailure(reason) {
+  smartFailed = String(reason ?? '').trim() || '未知錯誤';
+  smartState = { text: '', preedit: '', incomplete: false, candidates: [], seq: null };
+  if (mode === 'smart') {
+    state = { composition: '', page: 0 };
+    afterCommit = [];
+    pendingCommit = null;
+    pendingSelect = null;
+    clearSpentField();
+    consumeCodeField();
+    $('loading').textContent = smartFailureStatus(smartFailed);
+    $('smart-retry').hidden = false;
+    render();
+  }
+}
+let smart = createSmartClient(smartHandlers);
+
+// The worker is discarded on any failure, including the init deadline, so a retry must build a
+// new client. Keep the scheme and abbreviation choices the page is showing across the retry.
+function retrySmart() {
+  if (!smart.failed) return;
+  smart.dispose();
+  smartFailed = null;
+  smartState = { text: '', preedit: '', incomplete: false, candidates: [], seq: null };
+  state = { composition: '', page: 0 };
+  afterCommit = [];
+  pendingCommit = null;
+  pendingSelect = null;
+  clearSpentField();
+  consumeCodeField();
+  // Replace the dead client before anything renders: the loading line and the candidate area must
+  // come from the replacement, never from the client that just failed.
+  const next = createSmartClient(smartHandlers);
+  smart = next;
+  next.setScheme(schemeSelect.value);
+  next.setAbbreviations(abbrevToggle.checked);
+  if (!next.supported) {
+    // No Worker can be built, so there is nothing that could finish loading. Paint the failure and
+    // its retry now; the client repeats the same report on a microtask.
+    reportSmartFailure(next.error?.message);
+    return;
+  }
+  $('smart-retry').hidden = true;
+  if (mode === 'smart') {
+    $('loading').textContent = '載入智慧粵語中…（可切去新耶魯或鬆馳粵拼即打）';
+    render();
+  }
+}
+$('smart-retry').addEventListener('click', retrySmart);
 
 // The code field's IME bookkeeping (see code-input.js): `composing` is true while the IME owns
 // the field, and `stale` is the latch that swallows the late events of a composition that a
@@ -498,6 +540,7 @@ async function switchMode(id) {
     button.setAttribute('aria-pressed', String(button.dataset.mode === id));
   $('scheme-label').hidden = !(id === 'smart' && smart.supported);
   $('abbrev-label').hidden = !(id === 'smart' && smart.supported);
+  $('smart-retry').hidden = !(id === 'smart' && Boolean(smartFailed));
   if (id === 'smart') {
     // The worker loads in the background: the page stays usable, and the user can leave for a
     // table mode at any time (the buttons above are live from the first paint).
@@ -505,7 +548,7 @@ async function switchMode(id) {
     $('loading').textContent = smart.ready
       ? ''
       : smartFailed
-        ? `智慧粵語載入失敗：${smartFailed}。可改用新耶魯或鬆馳粵拼。`
+        ? smartFailureStatus(smartFailed)
         : '載入智慧粵語中…（可切去新耶魯或鬆馳粵拼即打）';
     render();
     return;

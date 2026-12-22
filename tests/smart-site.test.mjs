@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-import { smartMessages, emptyMessages } from '../public/messages.js';
+import { smartMessages, smartFailureStatus, emptyMessages } from '../public/messages.js';
 
 const publicFile = name => new URL(`../public/${name}`, import.meta.url);
 const read = name => readFile(publicFile(name), 'utf8');
@@ -127,6 +127,17 @@ test('the smart empty states stay honest about loading, failure and no match', (
   // The table-mode states are untouched by the new mode.
   assert.match(emptyMessages({ composition: '', hasIndex: true, failed: false }).visual, /打字母/);
   assert.match(emptyMessages({ composition: 'nei', hasIndex: false, failed: true }).visual, /載入失敗/);
+});
+
+test('the smart failure line never doubles the reason\'s own full stop', () => {
+  // The client's timeout message is a complete sentence already.
+  const timedOut = smartFailureStatus('載入逾時（45 秒）。');
+  assert.equal(timedOut, '智慧粵語載入失敗：載入逾時（45 秒）。可㩒「重試」再試，或改用新耶魯／鬆馳粵拼。');
+  assert.doesNotMatch(timedOut, /。。/);
+  // A reason without its own stop gets one before the advice.
+  assert.match(smartFailureStatus('詞庫載入失敗'), /失敗：詞庫載入失敗。可㩒/);
+  // An empty reason still reads as a sentence instead of leaving a colon hanging.
+  assert.match(smartFailureStatus(''), /失敗：未知錯誤。可㩒/);
 });
 
 test('the shipped smart artifacts are present, single-file and inside the budget', async () => {

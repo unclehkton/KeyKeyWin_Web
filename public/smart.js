@@ -13,6 +13,12 @@
 // pointing at the Worker's older list). A stale snapshot's commit is still delivered, because it
 // is a delta in operation order, not state to render.
 
+// The whole load, from creating the worker through downloading, compiling and decompressing, must
+// finish inside this window. A slow network, a stuck compile or a decompression that never
+// returns otherwise leaves the mode loading forever; the client terminates the worker instead and
+// reports a retryable failure, while the table modes stay usable.
+export const SMART_INIT_TIMEOUT_MS = 45_000;
+
 export const SMART_SCHEMES = [
   ['newyale', '新耶魯'],
   ['yale', '耶魯'],
@@ -29,6 +35,9 @@ export function createSmartClient(options = {}) {
   const onState = typeof options.onState === 'function' ? options.onState : () => {};
   const onError = typeof options.onError === 'function' ? options.onError : () => {};
   const asError = cause => (cause instanceof Error ? cause : new Error(String(cause)));
+  const initTimeoutMs = Number.isFinite(options.initTimeoutMs)
+    ? options.initTimeoutMs
+    : SMART_INIT_TIMEOUT_MS;
 
   let worker;
   try {
@@ -36,12 +45,16 @@ export function createSmartClient(options = {}) {
   } catch (cause) {
     // No worker at all: an old browser, or a policy that blocks it. The client is permanently
     // failed, every operation is a no-op, and the cause is reported once asynchronously so the
-    // caller's handlers are already wired when it runs.
-    queueMicrotask(() => onError(asError(cause)));
+    // caller's handlers are already wired when it runs. `error` exposes the same cause
+    // synchronously, so a retry can paint the failure instead of a loading state that can never
+    // finish.
+    const error = asError(cause);
+    queueMicrotask(() => onError(error));
     return {
       supported: false,
       failed: true,
       ready: false,
+      error,
       scheme: DEFAULT_SCHEME,
       abbreviations: true,
       setScheme() {}, setAbbreviations() {}, feed() {}, backspace() {}, clear() {},
@@ -61,6 +74,14 @@ export function createSmartClient(options = {}) {
   // The sequence of the last operation posted. A snapshot at an older sequence is state the
   // caller has already moved past.
   let sequence = 0;
+  // One timer covers every init phase, because only the client knows when the load as a whole has
+  // taken too long. The worker's own fetch deadline is a subset of this one.
+  let initTimer;
+  const clearInitTimer = () => {
+    if (initTimer === undefined) return;
+    clearTimeout(initTimer);
+    initTimer = undefined;
+  };
 
   // Drop the worker and its handlers, so no event already queued on it can do anything after a
   // failure or a dispose.
@@ -74,6 +95,7 @@ export function createSmartClient(options = {}) {
     if (failed || disposed) return;
     failed = true;
     ready = false;
+    clearInitTimer();
     silence();
     onError(asError(cause));
   };
@@ -86,11 +108,15 @@ export function createSmartClient(options = {}) {
   };
 
   worker.onmessage = event => {
+    // A message already queued when the client failed or was disposed still reaches a handler that
+    // was captured before the teardown; it must not revive a dead client or report state again.
+    if (failed || disposed) return;
     const message = event.data;
     if (message.type === 'status') onStatus(message.phase);
     else if (message.type === 'ready') {
       // Reset the worker onto the scheme the user asked for before announcing readiness, so a
       // keystroke that lands right after `onReady` meets a fresh composition.
+      clearInitTimer();
       ready = true;
       scheme = requested;
       epoch += 1;
@@ -107,6 +133,16 @@ export function createSmartClient(options = {}) {
     } else if (message.type === 'error') fail(new Error(message.message));
   };
   worker.onerror = event => fail(new Error(event.message || '智慧粵語 worker 載入失敗'));
+
+  initTimer = setTimeout(() => {
+    const budget = initTimeoutMs % 1000 === 0
+      ? `${initTimeoutMs / 1000} 秒`
+      : `${initTimeoutMs} 毫秒`;
+    fail(new Error(`載入逾時（${budget}）。`));
+  }, initTimeoutMs);
+  // A browser returns a number; Node returns a timer object. Do not let an idle test client hold
+  // the process open, while a real page keeps its pending deadline alive as usual.
+  if (typeof initTimer?.unref === 'function') initTimer.unref();
 
   return {
     supported: true,
@@ -152,6 +188,7 @@ export function createSmartClient(options = {}) {
       if (disposed) return;
       disposed = true;
       ready = false;
+      clearInitTimer();
       silence();
     },
     fail,

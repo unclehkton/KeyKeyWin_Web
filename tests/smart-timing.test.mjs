@@ -317,6 +317,67 @@ test('a Worker trap clears the composition, candidates and queued punctuation', 
   assert.match(harness.elements.loading.textContent, /載入失敗/);
 });
 
+test('a failed load offers a retry that replaces the dead worker', async () => {
+  const harness = await start();
+  const { loading, smartRetry, candidates, status } = harness.elements;
+  harness.error('載入逾時（45 秒）。');
+
+  assert.equal(smartRetry.hidden, false, 'the retry is offered after a failure');
+  assert.match(loading.textContent, /重試/);
+  assert.match(loading.textContent, /新耶魯/);
+  // The timeout message is already a sentence; the page must not add a second stop.
+  assert.match(loading.textContent, /逾時（45 秒）。可㩒/);
+  assert.doesNotMatch(loading.textContent, /。。/);
+  assert.match(candidates.textContent, /載入失敗/);
+  assert.match(status.textContent, /載入失敗/);
+
+  const dead = harness.worker;
+  harness.dispatch(smartRetry, 'click');
+  const fresh = harness.latestWorker();
+  assert.notEqual(fresh, dead, 'the retry starts a new worker');
+  assert.equal(dead.terminated, true, 'the dead worker is torn down');
+  assert.equal(smartRetry.hidden, true, 'the retry is withdrawn while loading');
+  assert.match(loading.textContent, /載入中|載入智慧粵語/);
+  // The replacement is what the page renders, so the dead client's failure text is gone from both
+  // the candidate area and its announcement.
+  assert.doesNotMatch(candidates.textContent, /載入失敗/);
+  assert.doesNotMatch(status.textContent, /載入失敗/);
+
+  // The fresh worker loads normally and the page types into it.
+  harness.worker = fresh;
+  harness.ready();
+  assert.equal(loading.textContent, '');
+  harness.typeCode('nei');
+  assert.equal(fresh.posted.filter(message => message.type === 'key').length, 3,
+    'keystrokes go to the replacement worker');
+});
+
+test('a retry that cannot build a Worker shows the failure and the retry at once', async () => {
+  const harness = await start();
+  const { loading, smartRetry } = harness.elements;
+  harness.error('載入逾時（45 秒）。');
+
+  const RealWorker = globalThis.Worker;
+  globalThis.Worker = class { constructor() { throw new Error('Worker 唔支援'); } };
+  try {
+    harness.dispatch(smartRetry, 'click');
+  } finally {
+    globalThis.Worker = RealWorker;
+  }
+
+  // createSmartClient reports the missing Worker on a microtask, but the fallback is failed from
+  // the start. The page must show that failure and its retry now, never a loading state.
+  assert.match(loading.textContent, /載入失敗/);
+  assert.match(loading.textContent, /Worker 唔支援/);
+  assert.equal(smartRetry.hidden, false, 'the retry is offered again');
+  assert.doesNotMatch(loading.textContent, /載入中/);
+
+  await Promise.resolve();
+  assert.match(loading.textContent, /Worker 唔支援/, 'the client\'s own report repeats the same reason');
+  assert.doesNotMatch(loading.textContent, /。。/);
+  assert.equal(smartRetry.hidden, false);
+});
+
 test('a second digit cannot select again before the first select replies', async () => {
   const harness = await start();
   const { editor } = harness.elements;
