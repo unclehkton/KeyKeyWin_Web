@@ -12,18 +12,18 @@
   <meta name="referrer" content="no-referrer">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23242424'/%3E%3Ctext x='32' y='46' text-anchor='middle' font-size='42' fill='white'%3EK%3C/text%3E%3C/svg%3E">
   <title>KeyKey 網頁輸入法 ｜ 免安裝</title>
-  <meta name="description" content="免安裝嘅網頁粵語輸入法：喺瀏覽器直接打智慧粵語整句、新耶魯、鬆馳粵拼。全部喺你部機處理，唔上傳、唔儲存你打過嘅字，公用電腦都用得。">
+  <meta name="description" content="免安裝嘅網頁粵語輸入法：喺瀏覽器直接打智慧粵語整句、新耶魯、鬆馳耶魯。全部喺你部機處理，唔上傳、唔儲存你打過嘅字，公用電腦都用得。">
   <link rel="canonical" href="https://keykeyweb.pages.dev/">
   <meta name="robots" content="index,follow">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="KeyKey 網頁輸入法">
   <meta property="og:title" content="KeyKey 網頁輸入法 ｜ 免安裝">
-  <meta property="og:description" content="免安裝嘅網頁粵語輸入法：喺瀏覽器直接打智慧粵語整句、新耶魯、鬆馳粵拼。全部喺你部機處理，唔上傳、唔儲存你打過嘅字，公用電腦都用得。">
+  <meta property="og:description" content="免安裝嘅網頁粵語輸入法：喺瀏覽器直接打智慧粵語整句、新耶魯、鬆馳耶魯。全部喺你部機處理，唔上傳、唔儲存你打過嘅字，公用電腦都用得。">
   <meta property="og:url" content="https://keykeyweb.pages.dev/">
   <meta property="og:locale" content="zh_HK">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="KeyKey 網頁輸入法 ｜ 免安裝">
-  <meta name="twitter:description" content="免安裝嘅網頁粵語輸入法：喺瀏覽器直接打智慧粵語整句、新耶魯、鬆馳粵拼。全部喺你部機處理，唔上傳、唔儲存你打過嘅字，公用電腦都用得。">
+  <meta name="twitter:description" content="免安裝嘅網頁粵語輸入法：喺瀏覽器直接打智慧粵語整句、新耶魯、鬆馳耶魯。全部喺你部機處理，唔上傳、唔儲存你打過嘅字，公用電腦都用得。">
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./upstream.js"></script>
   <script type="module" src="./app.js"></script>
@@ -59,7 +59,7 @@
         <div class="modes" id="modes" role="group" aria-label="揀輸入法">
           <button type="button" data-mode="smart" aria-pressed="true">智慧粵語</button>
           <button type="button" data-mode="newyale" aria-pressed="false">新耶魯</button>
-          <button type="button" data-mode="relaxhk" aria-pressed="false">鬆馳粵拼</button>
+          <button type="button" data-mode="relaxhk" aria-pressed="false">鬆馳耶魯</button>
         </div>
         <label class="scheme" id="scheme-label" for="scheme" hidden>拼音方案
           <select id="scheme"></select>
@@ -106,7 +106,7 @@
       <summary>私隱及自訂輸入法</summary>
       <div class="settings-body">
         <p class="subtle">網站唔會儲存你打過嘅字或選字紀錄：所有資料只留喺今次開頁嘅記憶，關頁或 reload 即忘，亦冇任何瀏覽器本機儲存。公用電腦都唔會留低痕跡。</p>
-        <p class="subtle">今次開頁揀過嘅字，喺同一輸入碼嘅候選次序會排前啲；只有內建碼表（新耶魯、鬆馳粵拼）參與，自訂碼表唔會記錄。</p>
+        <p class="subtle">今次開頁揀過嘅字，喺同一輸入碼嘅候選次序會排前啲；只有內建碼表（新耶魯、鬆馳耶魯）參與，自訂碼表唔會記錄。</p>
         <label class="import-label" for="import-cin">匯入自訂 .cin（只喺今次開頁有效）</label>
         <input id="import-cin" type="file" accept=".cin,text/plain">
         <p id="import-status" role="status" aria-live="polite" class="subtle"></p>
@@ -124,7 +124,7 @@
       <details class="settings">
         <summary>而家有邊啲輸入法？</summary>
         <div class="settings-body">
-          <p class="subtle">而家有智慧粵語整句（預設）同新耶魯、鬆馳粵拼兩種查表輸入法，可以喺打字區上方或按 Ctrl+\ 切換。智慧粵語支援新耶魯、耶魯、劉錫祥、教院同粵拼五種拼音方案，喺打字區上方揀。</p>
+          <p class="subtle">而家有智慧粵語整句（預設）同新耶魯、鬆馳耶魯兩種查表輸入法，可以喺打字區上方或按 Ctrl+\ 切換。智慧粵語支援新耶魯、耶魯、劉錫祥、教院同粵拼五種拼音方案，喺打字區上方揀。</p>
         </div>
       </details>
       <details class="settings">
@@ -148,7 +148,7 @@
     </section>
 
     <footer>
-      <p>碼表、詞庫同整句引擎源自桌上版 <a href="https://github.com/keithligh/KeyKeyWin" data-upstream-link>KeyKeyWin</a>（MIT，Keith Li）；智慧粵語用 KeyKeyLexicon.klm，新耶魯同鬆馳粵拼用上游 DataTables。本網站參照 <span data-upstream-reference>KeyKeyWin 上游版本</span>。<a href="./attribution.html">完整授權與語料鳴謝</a>。</p>
+      <p>碼表、詞庫同整句引擎源自桌上版 <a href="https://github.com/keithligh/KeyKeyWin" data-upstream-link>KeyKeyWin</a>（MIT，Keith Li）；智慧粵語用 KeyKeyLexicon.klm，新耶魯同鬆馳耶魯用上游 DataTables。本網站參照 <span data-upstream-reference>KeyKeyWin 上游版本</span>。<a href="./attribution.html">完整授權與語料鳴謝</a>。</p>
       <p>NewYale（keithligh/NewYale，MIT / CC-BY-4.0，CanCLID 與 Rime Cantonese 貢獻者）；RelaxHK（Keith Li，MIT）。</p>
       <p>本專案唔係 KeyKeyWin 或 NewYale 官方產品。</p>
     </footer>

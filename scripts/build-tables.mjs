@@ -7,7 +7,7 @@ import { parseCin } from '../public/cin.js';
 const root = resolve(import.meta.dirname, '..');
 const tables = [
   ['NewYale.cin', 'newyale', '96490cf63fdc0b373b754fbd6c2f7742d8b5972221b3bed51484ffe2b99e2b1a'],
-  ['Relaxhk.cin', 'relaxhk', '35dd30519e4b092bdbc7ba80fbacfc0c7b0b5368306b5c4b713a78e36ddff2b0'],
+  ['Relaxhk.cin', 'relaxhk', '020a0bf86e7e1f770b4e64e5db16fd90fd9b660cd27fa8a6ec09bb53c3a2b151'],
 ];
 const BUDGET = 500_000; // Each lazy-loaded JSON must transfer in a few hundred KB with gzip.
 const patterns = [

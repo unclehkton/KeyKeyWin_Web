@@ -20,5 +20,9 @@ export function createSessionLearning() {
       const byCandidate = (byKey[key] ??= Object.create(null));
       byCandidate[candidate] = Math.min(Number.MAX_SAFE_INTEGER, (byCandidate[candidate] ?? 0) + 1);
     },
+    // A page that leaves must not carry its selection history into a restored page.
+    clear() {
+      for (const id of Object.keys(counts)) delete counts[id];
+    },
   };
 }

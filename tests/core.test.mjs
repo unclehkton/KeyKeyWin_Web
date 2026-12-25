@@ -99,6 +99,17 @@ test('session learning forgets everything on a new instance (reload semantics)',
   assert.deepEqual(reloaded.counts('newyale'), Object.create(null), 'a fresh page view starts with no counts');
 });
 
+test('session learning can be cleared when the page is hidden', () => {
+  const learning = createSessionLearning();
+  learning.record('newyale', 'a', '甲');
+  learning.record('relaxhk', 'b', '乙');
+  learning.clear();
+  assert.deepEqual(learning.counts('newyale'), Object.create(null), 'no built-in table keeps a count');
+  assert.deepEqual(learning.counts('relaxhk'), Object.create(null), 'every built-in table is cleared');
+  learning.record('newyale', 'a', '甲');
+  assert.equal(learning.counts('newyale').a.甲, 1, 'the page still learns after the clear');
+});
+
 test('session learning never counts a custom table', () => {
   const learning = createSessionLearning();
   learning.record('custom-2', 'a', '私');

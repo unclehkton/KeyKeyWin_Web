@@ -9,7 +9,7 @@ import {
 import { emptyMessages, smartFailureStatus, smartMessages } from './messages.js';
 
 const modes = [
-  ['smart', '智慧粵語'], ['newyale', '新耶魯'], ['relaxhk', '鬆馳粵拼'],
+  ['smart', '智慧粵語'], ['newyale', '新耶魯'], ['relaxhk', '鬆馳耶魯'],
 ];
 const $ = id => document.getElementById(id);
 const editor = $('editor');
@@ -23,6 +23,12 @@ let mode = 'smart';
 let index = null;
 let state = { composition: '', page: 0 };
 let request = 0;
+// Bumped when the page is hidden, so an import still reading its file cannot add a custom table
+// back to a page that has already forgotten one.
+let pageGeneration = 0;
+// True between pagehide and pageshow. A hidden page must not paint again, so a late Worker reply,
+// table fetch or IME event cannot restore what pagehide cleared.
+let pageHidden = false;
 let feedbackTimer;
 let lastInput = editor;
 
@@ -64,10 +70,12 @@ let spentFieldTimer;
 let smartRenderPending = false;
 const smartHandlers = {
   onStatus(phase) {
-    if (mode === 'smart') $('loading').textContent = SMART_STATUS[phase] ?? '載入智慧粵語…';
+    // A hidden page stays as pagehide left it; pageshow repaints from the live state.
+    if (!pageHidden && mode === 'smart') $('loading').textContent = SMART_STATUS[phase] ?? '載入智慧粵語…';
   },
   onReady() {
     smartFailed = null;
+    if (pageHidden) return;
     $('smart-retry').hidden = true;
     if (mode === 'smart') {
       $('loading').textContent = '';
@@ -86,6 +94,9 @@ const smartHandlers = {
 function reportSmartFailure(reason) {
   smartFailed = String(reason ?? '').trim() || '未知錯誤';
   smartState = { text: '', preedit: '', incomplete: false, candidates: [], seq: null };
+  // Remember the failure, but paint nothing into a page that is already hidden: pageshow shows it
+  // from the same state.
+  if (pageHidden) return;
   if (mode === 'smart') {
     state = { composition: '', page: 0 };
     afterCommit = [];
@@ -127,7 +138,7 @@ function retrySmart() {
   }
   $('smart-retry').hidden = true;
   if (mode === 'smart') {
-    $('loading').textContent = '載入智慧粵語中…（可切去新耶魯或鬆馳粵拼即打）';
+    showLoading();
     render();
   }
 }
@@ -176,6 +187,16 @@ const armSpentField = value => {
     spentField = null;
   }, SPENT_FIELD_MS);
 };
+// The IME bookkeeping that must not cross a pagehide or a back/forward-cache thaw. The latch
+// would swallow the restored page's first keystroke, its grace timer could settle the code after
+// the page is visible again, and a spent field text would swallow a code the user types a second
+// time. bfcache can freeze these timers rather than discard them, so both page events drop the
+// whole set instead of trusting a single clear path.
+const resetImeState = () => {
+  clearLatchTimer();
+  clearSpentField();
+  ime = IDLE_COMPOSITION;
+};
 let lastAnnouncement = '';
 // The field text a candidate or pager tap is holding back. While the tap is pending the code
 // field's changes are deferred, so the pressed button is not rebuilt away before its click.
@@ -222,6 +243,22 @@ function consumeCodeField() {
   code.value = state.composition;
 }
 
+// The loading line for the mode that is active now. Kept in one place so a mode switch, a retry,
+// pagehide and pageshow cannot disagree about what the page is waiting for.
+function showLoading() {
+  // A hidden page has no status line to show; pageshow sets it again from live state.
+  if (pageHidden) return;
+  if (mode === 'smart') {
+    $('loading').textContent = smart.ready
+      ? ''
+      : smartFailed
+        ? smartFailureStatus(smartFailed)
+        : '載入智慧粵語中…（可切去新耶魯或鬆馳耶魯即打）';
+    return;
+  }
+  $('loading').textContent = index ? '' : '載入碼表中…';
+}
+
 // The candidate list and the "how to read this" strings both depend on the mode, so they are
 // derived once here instead of being guessed at each call site.
 function modeMessages() {
@@ -250,6 +287,11 @@ function flushAfterCommit(upToSeq) {
   if (text) insertCommitted(text);
 }
 function applySmartState(message) {
+  // A reply that lands after pagehide belongs to the page that was forgotten. The client's epoch
+  // drops replies to operations from before the clear, but a reply in the live epoch (the clear's
+  // own snapshot, or an operation posted after it) must not repaint the cleared page either, and
+  // its commit must not insert text into the emptied editor.
+  if (pageHidden) return;
   // A commit is a delta in operation order. Insert it even when the snapshot's state is stale
   // (a newer operation already overtook it), then release only the text queued behind that
   // commit; anything waiting for a later commit stays queued.
@@ -307,6 +349,8 @@ function smartCommit(raw) {
   return pendingCommit;
 }
 function render() {
+  // A hidden page stays blank; pageshow renders it again once it is visible.
+  if (pageHidden) return;
   smartRenderPending = false;
   // Record the list this paint shows. A later snapshot may update smartState without a render
   // (a finger still holds a button), and digits must still act on the visible list.
@@ -527,6 +571,7 @@ function handleSmartKeys(event, inCode) {
 }
 async function switchMode(id) {
   const token = ++request;
+  const generation = pageGeneration;
   mode = id;
   state = { composition: '', page: 0 };
   afterCommit = []; // A commit that belonged to the mode being left must not land in this one.
@@ -545,16 +590,12 @@ async function switchMode(id) {
     // The worker loads in the background: the page stays usable, and the user can leave for a
     // table mode at any time (the buttons above are live from the first paint).
     index = null;
-    $('loading').textContent = smart.ready
-      ? ''
-      : smartFailed
-        ? smartFailureStatus(smartFailed)
-        : '載入智慧粵語中…（可切去新耶魯或鬆馳粵拼即打）';
+    showLoading();
     render();
     return;
   }
   index = cache.get(id) ?? null;
-  $('loading').textContent = index ? '' : '載入碼表中…';
+  showLoading();
   render();
   if (index) return;
   try {
@@ -564,12 +605,15 @@ async function switchMode(id) {
     if (!data.keys || typeof data.keys !== 'object') throw new Error('碼表格式無效');
     const loaded = createIndex(data.keys);
     cache.set(id, loaded);
-    if (token !== request) return;
+    // A pagehide between the request and its reply forgot the page this fetch started for. The
+    // static table is safe to keep for pageshow, but the reply must not paint the hidden page or
+    // win against a newer switch. A newer request or page generation owns the paint now.
+    if (token !== request || generation !== pageGeneration) return;
     index = loaded;
     $('loading').textContent = '';
     render();
   } catch (error) {
-    if (token === request) {
+    if (token === request && generation === pageGeneration) {
       $('loading').textContent = `碼表載入失敗：${error.message}。請重新揀輸入法。`;
       render();
     }
@@ -652,13 +696,29 @@ code.addEventListener('focus', () => {
   code.scrollIntoView({ block: 'nearest' });
 });
 code.addEventListener('compositionstart', () => {
+  // A composition the IME opens after pagehide belongs to the page that was forgotten. Keep its
+  // text out of the stored field and do not arm bookkeeping the restored page would inherit.
+  if (pageHidden) {
+    code.value = '';
+    return;
+  }
   // A fresh composition is never the stale one: drop the latch and its timer before it starts,
   // and forget a spent field text the IME did not restore.
   clearSpentField();
   clearLatchTimer();
   ime = compositionStart();
 });
+code.addEventListener('compositionupdate', () => {
+  // Some IMEs report text through compositionupdate without an input event; the hidden field
+  // stays empty either way.
+  if (pageHidden) code.value = '';
+});
 code.addEventListener('compositionend', () => {
+  // The end of a composition the hidden page never accepted must not hand its text to updateCode.
+  if (pageHidden) {
+    code.value = '';
+    return;
+  }
   if (ime.stale) {
     // A candidate tap, a mode switch or a clear already consumed this composition, and the input
     // it still owes can arrive after compositionend (Chromium fires the commit's input last), so
@@ -741,6 +801,13 @@ function updateSmartCode() {
   applySmartCodeDelta(sanitized, previous);
 }
 function updateCode() {
+  // The guard runs first: a late IME commit (a blur-driven one included) must not feed the engine
+  // or refill the code field of a page that pagehide already emptied. Settling a stale
+  // composition here would write state back into the field the hidden page has to keep blank.
+  if (pageHidden) {
+    code.value = '';
+    return;
+  }
   // A composition this page already consumed is still finalising: the IME restores its text
   // after compositionend. Swallow that late commit in every mode, hold the current code, and
   // spend the latch so the next keystroke is a normal one. Smart mode must not run the field's
@@ -790,7 +857,14 @@ function updateCode() {
   // 'idempotent' and 'ignore' leave the field alone, so a candidate tap keeps its click target.
 }
 code.addEventListener('input', updateCode);
-editor.addEventListener('input', render);
+editor.addEventListener('input', () => {
+  // An IME can still commit into a focused editor after pagehide; the forgotten page keeps it empty.
+  if (pageHidden) {
+    editor.value = '';
+    return;
+  }
+  render();
+});
 // A pager click does not release the tap guard: a mobile IME can lag its trailing-space commit
 // past the click, and releasing now would let that commit take the current page's first
 // candidate. Keeping the window open makes the late commit defer (see updateCode) and lets the
@@ -848,8 +922,11 @@ $('copy').addEventListener('click', async () => {
 $('import-cin').addEventListener('change', async event => {
   const file = event.target.files?.[0];
   if (!file) return;
+  const generation = pageGeneration;
   try {
     const table = await loadCinFile(file);
+    // The page may have been hidden while the file was read; a table it forgot must not return.
+    if (generation !== pageGeneration) return;
     const id = `custom-${modes.length}`;
     const label = file.name.replace(/\.cin$/i, '') || '自訂碼表';
     cache.set(id, createIndex(table));
@@ -860,12 +937,17 @@ $('import-cin').addEventListener('change', async event => {
     button.textContent = label;
     button.setAttribute('aria-pressed', 'false');
     $('modes').append(button);
-    $('import-status').textContent = `${label} 已載入（只喺今次開頁有效）。`;
     switchMode(id);
+    // The filename belongs to the page that chose it; a hidden page shows no import notice.
+    if (generation === pageGeneration)
+      $('import-status').textContent = `${label} 已載入（只喺今次開頁有效）。`;
   } catch (error) {
-    $('import-status').textContent = `匯入失敗：${error.message}`;
+    // A read that fails after the page was hidden must not repaint the status it cleared.
+    if (generation === pageGeneration)
+      $('import-status').textContent = `匯入失敗：${error.message}`;
+  } finally {
+    event.target.value = '';
   }
-  event.target.value = '';
 });
 // Mirror the visual viewport into two custom properties the phone layout reads. A browser that
 // overlays the keyboard instead of resizing the page (iOS Safari, and Chrome's default
@@ -910,6 +992,108 @@ if (compositionBar && typeof ResizeObserver === 'function') {
     keepFieldClear();
   }).observe(compositionBar);
 }
+// Imported tables are page-only memory. Leaving the page drops them from the cache, the mode
+// list and the toolbar; if one was active, the page falls back to SmartCantonese so no mode
+// button points at a table that no longer exists.
+function forgetCustomTables() {
+  if (!modes.some(([id]) => id.startsWith('custom-'))) return;
+  for (let i = modes.length - 1; i >= 0; i--) {
+    if (!modes[i][0].startsWith('custom-')) continue;
+    cache.delete(modes[i][0]);
+    modes.splice(i, 1);
+  }
+  if (mode.startsWith('custom-')) {
+    mode = 'smart';
+    index = null;
+  }
+  const buttons = modes.map(([id, label]) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.mode = id;
+    button.textContent = label;
+    button.setAttribute('aria-pressed', String(id === mode));
+    return button;
+  });
+  $('modes').replaceChildren(...buttons);
+}
+// Leaving the page must leave nothing behind, including when the browser keeps it in the
+// back/forward cache. `pagehide` fires for both a real unload and an entry into bfcache
+// (`persisted` true), and the page is stored as it is at that moment, so clear the typed text,
+// code, composition, candidates, selection memory and imported tables in both cases. The Worker
+// is kept, so a restored page can still type, but it forgets the composition and the learned
+// choices this page wrote into its in-memory cache.
+function forgetPageState() {
+  // Blur first. A programmatic blur can make a mobile IME commit the composition it still owns
+  // into the focused field, which fires `input`. If that ran after the clear below, its commit
+  // would be posted to the Worker in the new epoch, so the epoch guard would keep the reply, and
+  // the old code and candidates would come back. Ending the composition first keeps every event
+  // it causes in the epoch that the clear then abandons.
+  document.activeElement?.blur?.();
+  pageGeneration += 1;
+  clearTimeout(feedbackTimer);
+  feedbackTimer = undefined;
+  gesture.release();
+  deferredInput = null;
+  settling = false;
+  // The composition is ended and the page is about to be hidden, so no latched composition has
+  // to be swallowed: pageHidden stops any late event, and the stored page holds no latch, timer
+  // or spent field text that a restore could inherit.
+  resetImeState();
+  editor.value = '';
+  code.value = '';
+  state = { composition: '', page: 0 };
+  smartState = { text: '', preedit: '', incomplete: false, candidates: [], seq: null };
+  rendered = { version: null, candidates: [] };
+  afterCommit = [];
+  pendingCommit = null;
+  pendingSelect = null;
+  smartRenderPending = false;
+  lastAnnouncement = '';
+  lastInput = editor;
+  learning.clear();
+  $('feedback').textContent = '';
+  $('copy').textContent = '複製文字';
+  $('import-cin').value = '';
+  $('import-status').textContent = '';
+  forgetCustomTables();
+  // A plain clear drops the composition but keeps the learning cache. The page is leaving, so the
+  // kept Worker must drop the learned choices as well as the composition.
+  smart.forget();
+  $('scheme-label').hidden = !(mode === 'smart' && smart.supported);
+  $('abbrev-label').hidden = !(mode === 'smart' && smart.supported);
+  $('smart-retry').hidden = !(mode === 'smart' && Boolean(smartFailed));
+  render();
+  // The browser stores this page as it is at this moment, so it must hold no candidate markup and
+  // no live text. `render()` paints the page's usual empty state (a visible hint and an
+  // announcement) for a visible page, not for one that has just forgotten everything. The loading
+  // line is blanked too: pageshow sets it again for whatever the restored page actually waits on.
+  pageHidden = true;
+  candidatesElement.replaceChildren();
+  lastAnnouncement = '';
+  $('candidate-status').textContent = '';
+  $('loading').textContent = '';
+}
+window.addEventListener('pagehide', forgetPageState);
+// A page hidden by pagehide becomes visible again through pageshow, including a restore from the
+// back/forward cache. Re-enable painting and put the page's own empty state back on screen.
+window.addEventListener('pageshow', () => {
+  if (!pageHidden) return;
+  pageHidden = false;
+  // The stored page thaws with whatever IME bookkeeping it held when it was hidden. Drop it now,
+  // so a frozen latch timer cannot settle the code after the page is visible again and a spent
+  // field text cannot swallow the first code the user types after the restore.
+  resetImeState();
+  $('smart-retry').hidden = !(mode === 'smart' && Boolean(smartFailed));
+  // A table fetch pagehide interrupted was abandoned (see switchMode). Start the mode again so the
+  // restored page either reloads the table or uses the copy the abandoned fetch cached; otherwise
+  // it would stand on "載入碼表中…" with no request in flight to finish it.
+  if (mode !== 'smart' && !index) {
+    switchMode(mode);
+    return;
+  }
+  showLoading();
+  render();
+});
 // A client that could not even create its worker reports its own failure once, asynchronously, so
 // the page names the reason and offers the two table modes instead of waiting for a load that
 // will never finish. No call is needed here: `createSmartClient` queues that report.

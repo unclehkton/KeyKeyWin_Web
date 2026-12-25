@@ -124,6 +124,28 @@ test('clear advances the epoch, so an in-flight commit cannot land after it', ()
   assert.equal(seen.length, 1, 'the clear snapshot is delivered');
 });
 
+test('forget advances the epoch like clear and asks the worker to drop its session', () => {
+  globalThis.Worker = FakeWorker;
+  const seen = [];
+  const client = createSmartClient({ onState: message => seen.push(message) });
+  const worker = FakeWorker.last;
+  announceReady(worker);
+
+  client.feed('n');
+  const key = worker.posted.at(-1);
+  client.forget();
+  const forgotten = worker.posted.at(-1);
+  assert.equal(forgotten.type, 'forget');
+  assert.ok(forgotten.epoch > key.epoch, 'forget advances the epoch');
+  assert.ok(forgotten.seq > key.seq, 'forget advances the sequence');
+
+  // Anything still crossing the wire belongs to the page that was forgotten.
+  worker.onmessage({ data: snapshot({ epoch: key.epoch, seq: key.seq, text: '你', commit: '你' }) });
+  assert.equal(seen.length, 0, 'the abandoned keystroke is dropped');
+  worker.onmessage({ data: snapshot({ epoch: forgotten.epoch, seq: forgotten.seq }) });
+  assert.equal(seen.length, 1, 'the forget snapshot is delivered');
+});
+
 test('an empty feed is ignored', () => {
   globalThis.Worker = FakeWorker;
   const client = createSmartClient();
@@ -318,7 +340,7 @@ test('a missing Worker yields an already-failed fallback that reports once', asy
   assert.equal(client.ready, false);
   assert.equal(client.scheme, 'newyale');
   assert.equal(client.abbreviations, true);
-  for (const name of ['setScheme', 'setAbbreviations', 'feed', 'backspace', 'clear', 'select', 'commit', 'dispose', 'fail'])
+  for (const name of ['setScheme', 'setAbbreviations', 'feed', 'backspace', 'clear', 'forget', 'select', 'commit', 'dispose', 'fail'])
     assert.equal(typeof client[name], 'function', `the fallback needs ${name}()`);
 
   // Every operation is a harmless no-op, and the report is asynchronous.
@@ -326,6 +348,7 @@ test('a missing Worker yields an already-failed fallback that reports once', asy
   client.setScheme('jyutping');
   client.setAbbreviations(false);
   client.clear();
+  client.forget();
   client.dispose();
   client.fail();
   assert.equal(errors.length, 0, 'the cause is reported asynchronously, not during construction');

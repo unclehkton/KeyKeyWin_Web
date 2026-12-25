@@ -20,7 +20,7 @@ test('the page offers SmartCantonese first, with its own scheme picker and previ
   assert.deepEqual([...html.matchAll(/data-mode="([^"]+)"/g)].map(match => match[1]),
     ['smart', 'newyale', 'relaxhk']);
   assert.match(html, /data-mode="smart" aria-pressed="true"/);
-  assert.match(app, /const modes = \[\n  \['smart', '智慧粵語'\], \['newyale', '新耶魯'\], \['relaxhk', '鬆馳粵拼'\],\n\];/);
+  assert.match(app, /const modes = \[\n  \['smart', '智慧粵語'\], \['newyale', '新耶魯'\], \['relaxhk', '鬆馳耶魯'\],\n\];/);
 
   // A five-scheme picker, hidden until the smart mode is chosen.
   assert.match(html, /id="scheme-label"[^>]*hidden/);
@@ -132,7 +132,7 @@ test('the smart empty states stay honest about loading, failure and no match', (
 test('the smart failure line never doubles the reason\'s own full stop', () => {
   // The client's timeout message is a complete sentence already.
   const timedOut = smartFailureStatus('載入逾時（45 秒）。');
-  assert.equal(timedOut, '智慧粵語載入失敗：載入逾時（45 秒）。可㩒「重試」再試，或改用新耶魯／鬆馳粵拼。');
+  assert.equal(timedOut, '智慧粵語載入失敗：載入逾時（45 秒）。可㩒「重試」再試，或改用新耶魯／鬆馳耶魯。');
   assert.doesNotMatch(timedOut, /。。/);
   // A reason without its own stop gets one before the advice.
   assert.match(smartFailureStatus('詞庫載入失敗'), /失敗：詞庫載入失敗。可㩒/);
@@ -151,7 +151,7 @@ test('the shipped smart artifacts are present, single-file and inside the budget
   for (const [name, size] of [['lexicon', lexicon.length], ['wasm', wasm.length]])
     assert.ok(size < 25 * 1024 * 1024, `${name} exceeds the 25 MiB per-file limit`);
   assert.ok(lexicon.length < 6 * 1024 * 1024, 'the lexicon download must stay in the low single-digit MB');
-  assert.equal(manifest.source.sha256, '18846f0536592aec882639c8b449fbf7a2f63c2277b14daa1dcef496c22160ae');
+  assert.equal(manifest.source.sha256, 'b4212bce89c4ff8588870175554b82fba9c73136aeffdf6a9eeabd6772e4ca99');
   assert.equal(manifest.unigram_entries, 462015);
   assert.equal(manifest.bigram_entries, 11106);
 });

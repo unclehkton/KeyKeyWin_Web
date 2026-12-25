@@ -57,7 +57,7 @@ export function createSmartClient(options = {}) {
       error,
       scheme: DEFAULT_SCHEME,
       abbreviations: true,
-      setScheme() {}, setAbbreviations() {}, feed() {}, backspace() {}, clear() {},
+      setScheme() {}, setAbbreviations() {}, feed() {}, backspace() {}, clear() {}, forget() {},
       select() {}, commit() {}, dispose() {}, fail() {},
     };
   }
@@ -173,6 +173,12 @@ export function createSmartClient(options = {}) {
     clear() {
       epoch += 1; // Anything still in flight belongs to the composition being dropped.
       post({ type: 'clear' });
+    },
+    // pagehide drops the whole session, not just the composition: the Worker stays alive for a
+    // back/forward-cache restore, so its in-memory learning cache must not keep the user's choices.
+    forget() {
+      epoch += 1; // Anything still in flight belongs to the page that was forgotten.
+      post({ type: 'forget' });
     },
     // `version` is the snapshot sequence the displayed candidate list came from, and `value` is
     // the character the button showed. The worker uses `value` when its table has moved on, so a

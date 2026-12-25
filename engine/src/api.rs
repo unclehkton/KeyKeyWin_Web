@@ -113,6 +113,13 @@ impl Engine {
         composer.redecode(&self.lexicon, &self.cache);
     }
 
+    /// Drops every learned candidate override, bigram delta and frequency, leaving the loaded
+    /// lexicon intact. The host calls this when the page is leaving, so a kept Worker cannot carry
+    /// a trace of what the user chose into a restored page.
+    pub fn forget_learning(&mut self) {
+        self.cache = UserLearningCache::default();
+    }
+
     /// Feeds one ASCII key. Returns any text auto-committed by buffer overflow (empty while the
     /// composition stays under the buffer size).
     pub fn feed(&self, composer: &mut SmartCantoneseComposer, ch: char) -> String {

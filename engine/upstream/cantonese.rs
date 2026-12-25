@@ -2431,6 +2431,70 @@ impl SmartCantoneseComposer {
         out
     }
 
+    /// Returns Shift-toggle rescue text:
+    /// - When no explicit candidate pins exist (`self.pins.is_empty()`), emits pure `raw_ascii_text()`
+    ///   (e.g. `"github"`, `"foo.bar"`, `"heungHk"`, `"xi'an"`).
+    /// - When explicit candidate pins exist, preserves pinned Chinese segments (passed through
+    ///   `filter_fn` for TC2SC) and punctuation immediately following a pin (e.g. `"我，github.com"`),
+    ///   while emitting raw typed ASCII for every unpinned phonetic span and literal (`"我github.com"`).
+    pub fn shift_toggle_raw_text<F>(&self, mut filter_fn: F) -> String
+    where
+        F: FnMut(&str) -> String,
+    {
+        if self.is_empty() {
+            return String::new();
+        }
+        if self.pins.is_empty() {
+            return self.raw_ascii_text();
+        }
+        let mut out = String::new();
+        let mut last_emitted_explicit_pin = false;
+        for (eidx, entry) in self.entries.iter().enumerate() {
+            match entry {
+                CantoneseEntry::Phonetic(run) => {
+                    let mut entry_pins: Vec<&CantonesePin> =
+                        self.pins.iter().filter(|p| p.entry_idx == eidx).collect();
+                    entry_pins.sort_by_key(|p| p.raw_start);
+                    let mut pos = 0usize;
+                    for p in entry_pins {
+                        let ps = p.raw_start.min(run.len());
+                        let pe = p.raw_end.min(run.len());
+                        if pe <= ps || ps < pos {
+                            continue;
+                        }
+                        if pos < ps {
+                            out.push_str(&run[pos..ps]);
+                        }
+                        out.push_str(&filter_fn(&p.text));
+                        pos = pe;
+                        last_emitted_explicit_pin = true;
+                    }
+                    if pos < run.len() {
+                        let tail = &run[pos..run.len()];
+                        out.push_str(tail);
+                        if tail.bytes().any(|b| b != b'\'') {
+                            last_emitted_explicit_pin = false;
+                        }
+                    }
+                }
+                CantoneseEntry::Literal {
+                    text,
+                    raw_text,
+                    is_punctuation,
+                    ..
+                } => {
+                    if *is_punctuation && last_emitted_explicit_pin {
+                        out.push_str(&filter_fn(text));
+                    } else {
+                        out.push_str(raw_text);
+                        last_emitted_explicit_pin = false;
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// Returns `true` when `self.cursor` sits at the exact progressive-selection frontier
     /// immediately after a contiguous pinned/literal prefix (ending on a real pinned non-literal
     /// segment, with no straddling segment and no pinned non-literal segment at/after `cursor`).
@@ -5404,6 +5468,34 @@ impl SmartCantoneseComposer {
             }
         }
 
+        // Enforce active user pins as hard non-crossing Viterbi boundaries so unpinned
+        // trailing-prefix or multi-syllable nodes (e.g. `3..7` `"陰枝"` with `is_incomplete = false`)
+        // can never cross or override an explicit user pin (e.g. `0..6` `"讀音"` followed by
+        // incomplete `6..7` `"j"`). Because `self.pins` is pairwise disjoint, every active pin
+        // is guaranteed present above, and every unpinned byte has a `start..start+1` fallback
+        // node, `dp[n]` remains strictly connected.
+        let active_pins: Vec<&CantonesePin> = self
+            .pins
+            .iter()
+            .filter(|p| p.entry_idx == eidx && p.raw_start < p.raw_end && p.raw_end <= n)
+            .collect();
+        if !active_pins.is_empty() {
+            for end_nodes in nodes_by_end.iter_mut().skip(1) {
+                end_nodes.retain(|nd| {
+                    active_pins.iter().all(|pin| {
+                        if nd.end <= pin.raw_start || nd.start >= pin.raw_end {
+                            true
+                        } else {
+                            nd.start == pin.raw_start
+                                && nd.end == pin.raw_end
+                                && nd.text == pin.text
+                                && !nd.is_incomplete
+                        }
+                    })
+                });
+            }
+        }
+
         // Prune nodes per `end` position to keep Viterbi sub-millisecond while preventing
         // colliding-Jyutping or `@CI:` abbreviation nodes from evicting/shadowing non-colliding
         // full-syllable nodes.
@@ -6067,6 +6159,9 @@ impl SmartCantoneseComposer {
         let mut seen: HashSet<String> = HashSet::new();
         for pass in 0..3u8 {
             if bases.len() >= max_bases {
+                break;
+            }
+            if pass >= 1 && self.scheme == CantoneseScheme::Jyutping && !bases.is_empty() {
                 break;
             }
             let is_jp_last =
@@ -10253,5 +10348,125 @@ mod tests {
         assert_eq!(type_str(&mut jp_comp, "dlcaa", &cache).0, "凍檸茶");
         assert_eq!(type_str(&mut jp_comp, "caasb", &cache).0, "叉燒包");
         assert_eq!(type_str(&mut jp_comp, "zoenghj", &cache).0, "張學友");
+    }
+
+    #[test]
+    fn test_v1031_issue30_jyutping_pin_boundary_and_no_sidney_lau_j_leak() {
+        let mut unigrams: BTreeMap<String, Vec<(String, f32, f32)>> = BTreeMap::new();
+        unigrams.insert("@C:duk".to_string(), vec![("讀".to_string(), -2.0, -0.1)]);
+        unigrams.insert(
+            "@C:jam".to_string(),
+            vec![("音".to_string(), -2.2, -0.1), ("陰".to_string(), -2.0, -0.1)],
+        );
+        unigrams.insert("@C:jiu".to_string(), vec![("要".to_string(), -1.5, -0.1)]);
+        unigrams.insert("@C:jan".to_string(), vec![("人".to_string(), -1.7, -0.1)]);
+        unigrams.insert("@C:zi".to_string(), vec![("枝".to_string(), -1.4, -0.1)]);
+        unigrams.insert("@C:coeng".to_string(), vec![("長".to_string(), -1.8, -0.1)]);
+        unigrams.insert("@C:hoeng".to_string(), vec![("香".to_string(), -1.8, -0.1)]);
+        unigrams.insert("@C:gong".to_string(), vec![("港".to_string(), -1.8, -0.1)]);
+        unigrams.insert("@C:duk-jam".to_string(), vec![("讀音".to_string(), -2.5, -0.1)]);
+        // Deliberately high-frequency Sidney Lau `jam` + `zi` (`枝`) and `duk-jam-zi` (`讀陰枝`)
+        // plus a competing Jyutping `jam-jiu` (`陰要`) to prove BOTH fixes independently:
+        // (1) strict Jyutping `j` must not leak Sidney Lau `zi` (`枝`), and
+        // (2) pinning `0..6` (`讀音`) must never be crossed by an unpinned `3..7` trailing-prefix node.
+        unigrams.insert("@C:jam-zi".to_string(), vec![("陰枝".to_string(), -1.2, -0.1)]);
+        unigrams.insert("@C:duk-jam-zi".to_string(), vec![("讀陰枝".to_string(), -1.0, -0.1)]);
+        unigrams.insert("@C:jam-jiu".to_string(), vec![("陰要".to_string(), -1.1, -0.1)]);
+        unigrams.insert("@C:hoeng-gong".to_string(), vec![("香港".to_string(), -1.2, -0.1)]);
+
+        let klm_bytes = build_klm_bytes(&KlmBuildInput {
+            version: "test-issue30-2026".to_string(),
+            unigrams,
+            bigrams: Vec::new(),
+            bpmf_fwd: BTreeMap::new(),
+            bpmf_rev: BTreeMap::new(),
+            assoc: BTreeMap::new(),
+            tc2sc_stage0: BTreeMap::new(),
+            tc2sc_stage1: BTreeMap::new(),
+            system_cins: Vec::new(),
+            canned_messages_xml: String::new(),
+        })
+        .expect("build issue30 test klm");
+        let store = LexiconStore::from_owned_bytes(klm_bytes).expect("load issue30 test klm");
+        let mut cache = UserLearningCache::default();
+
+        // 1. Strict Jyutping: `dukjamj` must NEVER leak Sidney Lau `zi` (`枝` / `讀陰枝`).
+        let mut jp = SmartCantoneseComposer::new(CantoneseScheme::Jyutping, true, 20, false);
+        for ch in "dukjamj".chars() {
+            jp.insert_key_char(ch, &store, &cache);
+        }
+        let cands0 = jp.collect_candidates(&store, &cache);
+        assert!(
+            !cands0.iter().any(|c| c.text.contains('枝')),
+            "Strict Jyutping `dukjamj` must not leak Sidney Lau `枝`, got {:?}",
+            cands0.iter().map(|c| c.text.as_str()).collect::<Vec<_>>()
+        );
+        let dukjam_choice = cands0
+            .iter()
+            .find(|c| c.text == "讀音" && c.raw_start == 0 && c.raw_end == 6)
+            .cloned()
+            .expect("Strict Jyutping `dukjamj` must offer `讀音` (0..6)");
+
+        // 2. Pinning `讀音` (0..6) on `dukjamj` must NOT be overridden by unpinned `3..7` (`陰要`),
+        //    even though `6..7` (`j`) is incomplete (`is_incomplete = true`).
+        jp.apply_candidate_choice(&dukjam_choice, false, &store, &mut cache);
+        assert_eq!(
+            jp.full_text(),
+            "讀音j",
+            "Pinning `讀音` (0..6) must keep `讀音` pinned + trailing `j` (never revert to `讀` + `陰要`)"
+        );
+        let cands_after_pin = jp.collect_candidates(&store, &cache);
+        assert!(
+            cands_after_pin.iter().any(|c| c.text == "要" && c.raw_start == 6 && c.raw_end == 7),
+            "After pinning `讀音`, candidates must advance to trailing `j` (6..7) including `要`, got {:?}",
+            cands_after_pin
+                .iter()
+                .map(|c| (&c.text, c.raw_start, c.raw_end))
+                .collect::<Vec<_>>()
+        );
+        assert!(
+            !cands_after_pin.iter().any(|c| c.text == "枝"),
+            "Trailing `j` prefix candidates in strict Jyutping must not contain Sidney Lau `枝`"
+        );
+
+        // Selecting `要` (6..7) completes `讀音要` cleanly with zero reset loop back to `dukjamj`.
+        let jiu_choice = cands_after_pin
+            .iter()
+            .find(|c| c.text == "要" && c.raw_start == 6 && c.raw_end == 7)
+            .cloned()
+            .expect("trailing `j` must offer `要`");
+        jp.apply_candidate_choice(&jiu_choice, false, &store, &mut cache);
+        assert_eq!(jp.full_text(), "讀音要");
+        assert!(
+            jp.first_unpinned_slot().is_none(),
+            "Selecting `讀音` then `要` must pin all slots cleanly"
+        );
+
+        // 3. Forgiving non-Jyutping cross-habit fallback in Jyutping still works when Pass 0 is empty.
+        jp.clear();
+        for ch in "cheung".chars() {
+            jp.insert_key_char(ch, &store, &cache);
+        }
+        assert!(
+            jp.collect_candidates(&store, &cache).iter().any(|c| c.text == "長"),
+            "Jyutping cross-habit fallback `cheung` must still surface `長`"
+        );
+        jp.clear();
+        for ch in "heungg".chars() {
+            jp.insert_key_char(ch, &store, &cache);
+        }
+        assert!(
+            jp.full_text() == "香港"
+                || jp.collect_candidates(&store, &cache).iter().any(|c| c.text == "香港"),
+            "Jyutping cross-habit trailing prefix `heungg` must still surface `香港`"
+        );
+
+        // 4. NewYale still maps `j` prefix to `z` (`枝`).
+        let mut ny = SmartCantoneseComposer::new(CantoneseScheme::NewYale, true, 20, false);
+        ny.insert_key_char('j', &store, &cache);
+        assert!(
+            ny.collect_candidates(&store, &cache).iter().any(|c| c.text == "枝"),
+            "NewYale `j` must retain Yale `j -> z` (`枝`)"
+        );
     }
 }

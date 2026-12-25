@@ -4,7 +4,8 @@
 //! Node) writes the Brotli-compressed lexicon into the module's memory, calls [`kk_load_brotli`],
 //! then drives the composer with [`kk_key`] / [`kk_backspace`] / [`kk_select`] and reads the
 //! result back with the `*_len` / copy pairs. [`kk_set_abbreviations`] switches the upstream
-//! experimental initial abbreviations on or off for the live session.
+//! experimental initial abbreviations on or off for the live session. [`kk_forget`] drops the
+//! composition and every learned choice when the host page leaves.
 //!
 //! The engine keeps the whole session in `State`: the loaded lexicon, the composer cursor, the
 //! cached candidate list that `kk_select` indexes into, the initial-abbreviation switch, and the
@@ -196,6 +197,33 @@ pub extern "C" fn kk_clear() -> i32 {
         pending_commit,
         ..
     } = &mut *state;
+    if let Some(composer) = composer.as_mut() {
+        composer.clear();
+    }
+    choices.clear();
+    *choices_stale = true;
+    pending_commit.clear();
+    0
+}
+
+/// Forgets the whole page session: the composition, the cached candidates, the pending commit
+/// text and every learned choice the engine's in-memory cache holds. Unlike [`kk_clear`], which
+/// only drops the composition so the user's session learning survives a mode switch, this is for
+/// a host that is leaving the page and keeps the module alive.
+#[no_mangle]
+pub extern "C" fn kk_forget() -> i32 {
+    let mut state = STATE.lock().unwrap();
+    let State {
+        engine,
+        composer,
+        choices,
+        choices_stale,
+        pending_commit,
+        ..
+    } = &mut *state;
+    if let Some(engine) = engine.as_mut() {
+        engine.forget_learning();
+    }
     if let Some(composer) = composer.as_mut() {
         composer.clear();
     }

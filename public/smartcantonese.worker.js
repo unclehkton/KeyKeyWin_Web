@@ -23,6 +23,8 @@
 //                                         switch the experimental initial abbreviations; the
 //                                         current composition is re-decoded at once
 //   { type: 'clear', epoch, seq }          drop the composition
+//   { type: 'forget', epoch, seq }         drop the composition and every learned choice; the
+//                                          page is leaving, so the kept Worker must hold no trace
 //
 // Worker -> main:
 //   { type: 'status', phase }         fetch | download | compile | decompress
@@ -242,6 +244,13 @@ self.onmessage = event => {
         return;
       case 'clear':
         wasm.kk_clear();
+        send(snapshot('', epoch, seq));
+        return;
+      case 'forget':
+        // A wasm module cached from before `kk_forget` existed has no such export; trapping here
+        // would kill the engine. Fall back to the old clear, which still drops the composition.
+        if (typeof wasm.kk_forget === 'function') wasm.kk_forget();
+        else wasm.kk_clear();
         send(snapshot('', epoch, seq));
         return;
       default:

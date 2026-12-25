@@ -211,7 +211,7 @@ export function createHarness() {
   };
 
   const modes = element('modes');
-  for (const [mode, label] of [['smart', '智慧粵語'], ['newyale', '新耶魯'], ['relaxhk', '鬆馳粵拼']]) {
+  for (const [mode, label] of [['smart', '智慧粵語'], ['newyale', '新耶魯'], ['relaxhk', '鬆馳耶魯']]) {
     const button = document.createElement('button');
     button.dataset.mode = mode;
     button.textContent = label;
@@ -356,7 +356,7 @@ export function createHarness() {
     workerRaw() {
       let raw = '';
       for (const command of harness.worker.posted) {
-        if (command.type === 'reset' || command.type === 'clear') raw = '';
+        if (command.type === 'reset' || command.type === 'clear' || command.type === 'forget') raw = '';
         else if (command.type === 'key') raw += String.fromCodePoint(command.cp);
         else if (command.type === 'backspace') raw = raw.slice(0, -1);
       }

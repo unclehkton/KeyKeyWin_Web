@@ -25,7 +25,7 @@ const SCHEMES = ['newyale', 'yale', 'sidneylau', 'eduhk', 'jyutping'];
 try {
   await readFile(SOURCE);
 } catch {
-  throw new Error(`缺少 ${SOURCE}。由上游 release v1.0.25 抽取（見 README），再重試。`);
+  throw new Error(`缺少 ${SOURCE}。由上游 release v1.0.34 抽取（見 README），再重試。`);
 }
 
 const cargo = spawnSync('cargo', ['build', '--release'], { cwd: join(root, 'engine'), stdio: 'inherit' });

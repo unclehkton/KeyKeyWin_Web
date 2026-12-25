@@ -11,8 +11,8 @@ test('site publishes usable attribution, 404, CSP and local favicon', async () =
   const headers = await readFile(publicFile('_headers'), 'utf8');
   assert.match(index, /href="\.\/attribution\.html"/);
   assert.match(attribution, /href="\.\/style\.css"/);
-  assert.match(attribution, /35dd30519e4b092bdbc7ba80fbacfc0c7b0b5368306b5c4b713a78e36ddff2b0/);
-  assert.match(attribution, /a71a0b5b20e058a3ac337848d49c834e3e6e821e653fb6638ea7aad926c03530/);
+  assert.match(attribution, /020a0bf86e7e1f770b4e64e5db16fd90fd9b660cd27fa8a6ec09bb53c3a2b151/);
+  assert.match(attribution, /38fa2386252ac5c8f7501f6ac015c7fa41f93baff7d115ba54f2935025bfc17b/);
   assert.match(attribution, /Copyright \(c\) 2026 Keith Li and KeyKeyWin Contributors/);
   assert.match(attribution, /NewYale 編製聲明/);
   // The 404 page is served for any path, so its stylesheet must be absolute.
@@ -87,9 +87,18 @@ test('the tap guard, paging window and hover fallback are wired', async () => {
   // input after it), so they cannot revive the code.
   assert.match(app, /function consumeCodeField\(\) \{/);
   assert.match(app, /ime = compositionConsume\(ime\);/);
-  assert.match(app, /code\.addEventListener\('compositionstart', \(\) => \{[\s\S]{0,200}?clearLatchTimer\(\);\n  ime = compositionStart\(\);/,
+  const startHandler = app.slice(
+    app.indexOf("code.addEventListener('compositionstart'"),
+    app.indexOf("code.addEventListener('compositionupdate'"),
+  );
+  assert.match(startHandler, /if \(pageHidden\) \{[\s\S]*?return;[\s\S]*?\}/,
+    'a composition opened after pagehide paints nothing');
+  assert.ok(startHandler.indexOf('clearLatchTimer()') < startHandler.indexOf('ime = compositionStart()'),
     'a fresh composition drops the latch before it starts');
+  assert.match(startHandler, /clearLatchTimer\(\);\n  ime = compositionStart\(\);/);
   assert.doesNotMatch(app, /code\.addEventListener\('compositionstart', \(\) => \{ ime = compositionStart\(\); \}\)/);
+  assert.match(app, /code\.addEventListener\('compositionupdate', \(\) => \{[\s\S]*?if \(pageHidden\) code\.value = '';/,
+    'a late composition update leaves the hidden field empty');
   // compositionend keeps an armed latch, holds the code, and arms the grace timer instead of
   // spending the latch the late input still needs to be swallowed by.
   const endHandler = app.slice(app.indexOf("code.addEventListener('compositionend'"), app.indexOf('function updateCode()'));
@@ -102,6 +111,8 @@ test('the tap guard, paging window and hover fallback are wired', async () => {
   // The late input spends the latch, so normal typing resumes; the grace timer in app.js spends
   // it when that input never comes.
   const inputHandler = app.slice(app.indexOf('function updateCode()'), app.indexOf("code.addEventListener('input', updateCode)"));
+  assert.ok(inputHandler.indexOf('if (pageHidden)') < inputHandler.indexOf('if (ime.stale)'),
+    'a hidden page clears the field before the stale latch can write to it');
   assert.match(inputHandler, /if \(ime\.stale\) \{/);
   assert.match(inputHandler, /clearLatchTimer\(\);\n    ime = compositionSettle\(\);/);
   assert.match(inputHandler, /code\.value = state\.composition;/);
@@ -132,6 +143,20 @@ test('the tap guard, paging window and hover fallback are wired', async () => {
   assert.match(hoverBody, /color: var\(--surface\)/);
   assert.doesNotMatch(hoverBody, /color-mix/);
   assert.equal(css.indexOf('@supports', hoverIndex), -1, 'no @supports refinement follows the hover rule');
+});
+
+test('pagehide and pageshow drop the IME latch, its timer and the spent field together', async () => {
+  const app = await readFile(publicFile('app.js'), 'utf8');
+  // One reset owns the three pieces of bookkeeping that must not cross a pagehide or a
+  // back/forward-cache thaw: an armed latch would eat the restored page's first keystroke, its
+  // timer could settle the code after the thaw, and a spent field text would swallow a code the
+  // user types again. Both page events use it, so neither path can restore half a state.
+  const reset = app.slice(app.indexOf('const resetImeState = () => {'), app.indexOf('let lastAnnouncement'));
+  assert.match(reset, /clearLatchTimer\(\);\n  clearSpentField\(\);\n  ime = IDLE_COMPOSITION;/);
+  const hide = app.slice(app.indexOf('function forgetPageState()'), app.indexOf("window.addEventListener('pagehide'"));
+  assert.match(hide, /resetImeState\(\);/);
+  const show = app.slice(app.indexOf("window.addEventListener('pageshow'"), app.indexOf('// A client that could not even create its worker'));
+  assert.match(show, /resetImeState\(\);/);
 });
 
 test('the header credits upstream and links to the project on GitHub', async () => {

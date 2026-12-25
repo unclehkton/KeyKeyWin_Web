@@ -40,7 +40,7 @@ test('the shipped artifacts match the manifest and load the whole Cantonese core
   assert.equal(info.bigram_count, 11106);
   assert.equal(info.unigram_count, manifest.unigram_entries);
   assert.equal(info.bigram_count, manifest.bigram_entries);
-  assert.match(info.version, /^1\.0\.25-win11-2026/);
+  assert.match(info.version, /^1\.0\.34-win11-2026/);
   assert.ok(loadMicros > 0);
 
   // The first load is one lexicon plus one module, and stays far under the product budget.
@@ -125,6 +125,41 @@ test('the composer API matches the desktop session rules', async () => {
   engine.clear();
   assert.equal(engine.text(), '');
   assert.equal(engine.takeCommit(), '');
+});
+
+test('the v1.0.31 Jyutping pin boundary and j->z fixes hold', async () => {
+  const { engine } = await loadEngine({ wasm: WASM, lexicon: LEXICON });
+  const jyutping = SCHEMES.indexOf('jyutping');
+  const newyale = SCHEMES.indexOf('newyale');
+
+  // Strict Jyutping `dukjamj` must not leak the Sidney Lau / Yale `j -> z` reading (`枝`).
+  engine.reset(jyutping);
+  for (const cp of type('dukjamj')) engine.key(cp);
+  const before = engine.candidates();
+  assert.ok(!before.some(candidate => candidate.includes('枝')),
+    `strict Jyutping leaked 枝: ${before.join('、')}`);
+  const phrase = before.indexOf('讀音');
+  assert.ok(phrase >= 0, `讀音 missing from ${before.slice(0, 10).join('、')}`);
+
+  // Pinning 讀音 (raw 0..6) must be a hard Viterbi boundary: the trailing `j` stays unpinned
+  // instead of an unpinned 3..7 phrase covering it and pulling the composition back to 讀陰影.
+  assert.equal(engine.select(phrase), 1);
+  assert.equal(engine.takeCommit(), '');
+  assert.equal(engine.text(), '讀音j');
+  assert.equal(engine.incomplete(), true);
+  const after = engine.candidates();
+  assert.ok(!after.some(candidate => candidate.includes('枝')),
+    `the trailing Jyutping j leaked 枝: ${after.join('、')}`);
+  const jiu = after.indexOf('要');
+  assert.ok(jiu >= 0, `the trailing j did not offer 要: ${after.slice(0, 10).join('、')}`);
+  assert.equal(engine.select(jiu), 1);
+  assert.equal(engine.takeCommit(), '讀音要');
+
+  // The fix is scoped to strict Jyutping: the NewYale `j -> z` spelling still works there.
+  engine.reset(newyale);
+  engine.key('j'.codePointAt(0));
+  assert.ok(engine.candidates().includes('咗'),
+    `NewYale j lost the z reading: ${engine.candidates().slice(0, 10).join('、')}`);
 });
 
 test('initial abbreviations are opt-in, immediate, and leave full spellings alone', async () => {

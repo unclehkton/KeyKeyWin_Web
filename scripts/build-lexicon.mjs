@@ -29,13 +29,13 @@ import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 
-// The pinned upstream lexicon: the portable release `v1.0.25` build artifact.
+// The pinned upstream lexicon: the portable release `v1.0.34` build artifact.
 const SOURCE = join(root, 'data-src', 'KeyKeyLexicon.klm');
-const SOURCE_BYTES = 40_783_744;
-const SOURCE_SHA256 = '18846f0536592aec882639c8b449fbf7a2f63c2277b14daa1dcef496c22160ae';
+const SOURCE_BYTES = 47_414_792;
+const SOURCE_SHA256 = 'b4212bce89c4ff8588870175554b82fba9c73136aeffdf6a9eeabd6772e4ca99';
 
 // Stamped into the web lexicon; it also records where the data came from.
-const LEXICON_VERSION = '1.0.25-win11-2026-keykeyweb';
+const LEXICON_VERSION = '1.0.34-win11-2026-keykeyweb';
 
 const DATA_DIR = join(root, 'public', 'data');
 const LEXICON_OUT = join(DATA_DIR, 'smartcantonese.lex');
@@ -54,7 +54,7 @@ function run(command, args, options = {}) {
 async function main() {
   const source = await readFile(SOURCE).catch(() => {
     throw new Error(
-      `缺少 ${SOURCE}。由上游 release v1.0.25 抽取（見 README），再重試。`,
+      `缺少 ${SOURCE}。由上游 release v1.0.34 抽取（見 README），再重試。`,
     );
   });
   if (source.length !== SOURCE_BYTES)

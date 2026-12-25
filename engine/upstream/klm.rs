@@ -471,7 +471,7 @@ impl LexiconStore {
             }
         }
 
-        let mut version = String::from("1.0.25-win11");
+        let mut version = String::from("1.0.34-win11");
         if db.has_table("cooked_information")? {
             if let Ok(mut st) = db.prepare("SELECT value FROM cooked_information WHERE key = 'version' LIMIT 1") {
                 if let Ok(StepResult::Row) = st.step() {
@@ -1129,6 +1129,21 @@ impl LexiconStore {
             }
         }
         Vec::new()
+    }
+
+    pub fn find_associated_tails_with_mode(
+        &self,
+        head_char: &str,
+        written_mode: bool,
+    ) -> Vec<String> {
+        if written_mode {
+            let mut key = String::with_capacity(3 + head_char.len());
+            key.push_str("@W:");
+            key.push_str(head_char);
+            self.find_associated_tails(&key)
+        } else {
+            self.find_associated_tails(head_char)
+        }
     }
 
     fn lookup_tc2sc_in_range(&self, range: (usize, usize), key: &str) -> Option<&str> {
@@ -1815,9 +1830,9 @@ mod tests {
             db.execute("CREATE TABLE \"Generic-Relaxhk-cin\" (key TEXT, value TEXT)").unwrap();
             for (k, v) in [
                 ("__property_ename", "RelaxHK"),
-                ("__property_cname", "鬆馳粵拼"),
-                ("__property_tcname", "鬆馳粵拼"),
-                ("__property_scname", "松驰粤拼"),
+                ("__property_cname", "鬆馳耶魯"),
+                ("__property_tcname", "鬆馳耶魯"),
+                ("__property_scname", "松驰耶鲁"),
                 ("__property_selkey", "1234567890"),
                 ("__property_endkey", "123456"),
                 ("__property_keyname-n", "n"),
@@ -1838,8 +1853,8 @@ mod tests {
         let store = LexiconStore::load_from_sqlite_readonly(&db_path)
             .expect("load_from_sqlite_readonly should load Generic-Relaxhk-cin");
         assert!(store.has_system_cin("Generic-Relaxhk-cin"));
-        assert_eq!(store.system_cin_localized_name("Generic-Relaxhk-cin", "zh_HK").as_deref(), Some("鬆馳粵拼"));
-        assert_eq!(store.system_cin_localized_name("Generic-Relaxhk-cin", "zh_CN").as_deref(), Some("松驰粤拼"));
+        assert_eq!(store.system_cin_localized_name("Generic-Relaxhk-cin", "zh_HK").as_deref(), Some("鬆馳耶魯"));
+        assert_eq!(store.system_cin_localized_name("Generic-Relaxhk-cin", "zh_CN").as_deref(), Some("松驰耶鲁"));
         assert_eq!(store.system_cin_localized_name("Generic-Relaxhk-cin", "en").as_deref(), Some("RelaxHK"));
         assert_eq!(store.decoded_system_cin_count(), 0);
         let tbl = store

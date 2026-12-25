@@ -3,10 +3,10 @@
 // new version, date and commit.
 export const UPSTREAM = Object.freeze({
   name: 'KeyKeyWin',
-  version: 'v1.0.25',
-  released: '2026-12-22',
-  commit: '1730277',
-  fullCommit: '173027760a8b74ce9faa15d76505c5f7abc90266',
+  version: 'v1.0.34',
+  released: '2026-12-24',
+  commit: '03a52e7',
+  fullCommit: '03a52e702c970469fb8f66800edde9b62de610df',
   url: 'https://github.com/keithligh/KeyKeyWin',
   license: 'MIT',
   author: 'Keith Li',

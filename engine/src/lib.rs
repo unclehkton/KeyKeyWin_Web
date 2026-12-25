@@ -1,8 +1,13 @@
 //! KeyKeyWeb Phase 2: the SmartCantonese (智慧粵語) engine for the browser.
 //!
 //! The decoding modules (`cantonese`, `viterbi`, `klm`, `mandarin`, `cin`, `tc2sc`) are the
-//! **unmodified** upstream files from `keithligh/KeyKeyWin` @ 1730277, pulled in by `#[path]`. Only
-//! the two Windows-bound seams are replaced, plus the new driver and the wasm ABI:
+//! **unmodified** upstream files from `keithligh/KeyKeyWin`, pulled in by `#[path]`. `cantonese`,
+//! `klm`, `cin` and `tc2sc` track release v1.0.34 (commit `03a52e7`); `viterbi` and `mandarin` are
+//! pinned at release v1.0.25 (commit `1730277`). Upstream v1.0.34 changed those two files only for
+//! the Shift-toggle raw-ASCII rescue and Hanyu Pinyin key prefixes, paths this build does not ship;
+//! syncing `mandarin` would also require the new `pinyin` module and the `@P:` tables that the web
+//! lexicon excludes. Only the two Windows-bound seams are replaced, plus the new driver, the Brotli
+//! seam and the wasm ABI:
 //!
 //! * [`win_ffi`] — a substitute for the `winsqlite3` + Win32 memory-mapping layer. The web build
 //!   never touches it: the lexicon is handed in as an owned byte buffer

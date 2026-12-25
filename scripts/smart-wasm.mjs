@@ -81,6 +81,11 @@ export class SmartEngine {
     this.exports.kk_clear();
   }
 
+  /** Drops the composition and every learned choice, leaving the loaded lexicon in place. */
+  forget() {
+    this.exports.kk_forget();
+  }
+
   key(cp) {
     return this.exports.kk_key(cp);
   }
