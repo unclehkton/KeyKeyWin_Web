@@ -43,6 +43,8 @@ const WASM_URL = './data/smartcantonese.wasm';
 // One atomic Brotli payload with an opaque extension: the host must not add a Content-Encoding,
 // because the decompression happens inside the wasm module, not in the network layer.
 const LEXICON_URL = './data/smartcantonese.lex';
+// Lazily fetched only when 混 is chosen; a Brotli KLM sidecar with Cangjie 3/5 tables.
+const CANGJIE_URL = './data/blended-cangjie.lex';
 
 // The smallest valid wasm module (magic number, then version 1). Compiling it proves the host
 // permits WebAssembly before the page pays for the multi-megabyte lexicon: a locked-down policy
@@ -60,6 +62,11 @@ let memory = null;
 // after that the engine state cannot be trusted.
 let loaded = false;
 let scheme = SCHEME_IDS.newyale;
+let mode = 'smart';
+let english = false;
+// 'idle' | 'loading' | 'ready'. The sidecar is fetched once per Worker, and only for 混.
+let cangjieState = 'idle';
+let pendingReset = null;
 // The sequence of the last snapshot sent. A candidate click carries the sequence of the list it
 // was drawn from; when the two differ, the engine's candidate table has moved on since that
 // render, so the position must not be trusted.
@@ -88,6 +95,11 @@ function candidateList() {
   return joined.length === 0 ? [] : joined.split('\n');
 }
 
+function annotationList() {
+  const joined = readString(wasm.kk_candidate_annotations_len, wasm.kk_candidate_annotations);
+  return joined.length === 0 ? [] : joined.split('\n');
+}
+
 // The pending commit text is drained on every read, so the host inserts each piece exactly once.
 function takeCommit() {
   const text = readString(wasm.kk_commit_len, wasm.kk_commit);
@@ -106,8 +118,17 @@ function snapshot(commit, epoch, seq) {
     preedit: readString(wasm.kk_preedit_len, wasm.kk_preedit),
     incomplete: wasm.kk_incomplete() === 1,
     candidates: candidateList(),
+    annotations: annotationList(),
+    mode,
+    english,
     commit: commit ?? '',
   };
+}
+
+async function fetchResponse(url, label, signal) {
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw new Error(`${label}下載失敗：HTTP ${response.status}`);
+  return response;
 }
 
 // Both files travel together under one deadline. A failed response is rejected as soon as its
@@ -118,11 +139,7 @@ function snapshot(commit, epoch, seq) {
 async function fetchArtifacts() {
   const controller = new AbortController();
   const deadline = setTimeout(() => controller.abort(), LOAD_TIMEOUT_MS);
-  const request = async (url, label) => {
-    const response = await fetch(url, { signal: controller.signal });
-    if (!response.ok) throw new Error(`${label}下載失敗：HTTP ${response.status}`);
-    return response;
-  };
+  const request = (url, label) => fetchResponse(url, label, controller.signal);
   const body = async (response, label) => {
     try {
       return await response.arrayBuffer();
@@ -146,6 +163,65 @@ async function fetchArtifacts() {
     throw error;
   } finally {
     clearTimeout(deadline);
+  }
+}
+
+// The 混 sidecar travels on its own, under the same deadline and the same no-keystroke-fetch rule.
+async function fetchCangjie() {
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), LOAD_TIMEOUT_MS);
+  try {
+    const response = await fetchResponse(CANGJIE_URL, '混模式碼表', controller.signal);
+    try {
+      return new Uint8Array(await response.arrayBuffer());
+    } catch (error) {
+      throw new Error(`混模式碼表下載失敗：${error?.message ?? String(error)}`);
+    }
+  } finally {
+    clearTimeout(deadline);
+  }
+}
+
+function applyReset(message) {
+  scheme = Object.hasOwn(SCHEME_IDS, message.scheme) ? SCHEME_IDS[message.scheme] : SCHEME_IDS.newyale;
+  mode = message.mode === 'blended' ? 'blended' : 'smart';
+  english = message.english === true;
+  if (typeof message.abbreviations === 'boolean')
+    wasm.kk_set_abbreviations(message.abbreviations ? 1 : 0);
+  wasm.kk_set_english(english ? 1 : 0);
+  wasm.kk_set_mode(mode === 'blended' ? 1 : 0);
+  const rc = wasm.kk_reset(scheme);
+  if (rc !== 0) throw new Error(errorText() || `引擎重置失敗（${rc}）`);
+}
+
+async function loadCangjie(pending) {
+  cangjieState = 'loading';
+  pendingReset = pending;
+  send({ type: 'status', phase: 'cangjie' });
+  try {
+    const payload = await fetchCangjie();
+    const ptr = wasm.kk_alloc(payload.length);
+    bytes().set(payload, ptr);
+    const rc = wasm.kk_load_cin_brotli(ptr, payload.length);
+    wasm.kk_dealloc(ptr, payload.length);
+    if (rc !== 0) throw new Error(errorText() || `混模式碼表載入失敗（${rc}）`);
+    cangjieState = 'ready';
+    const reset = pendingReset;
+    pendingReset = null;
+    if (reset && reset.message.mode === 'blended') {
+      send({ type: 'mode-ready', mode: 'blended', epoch: reset.epoch, seq: reset.seq });
+      applyReset(reset.message);
+      send(snapshot('', reset.epoch, reset.seq));
+    }
+  } catch (error) {
+    // A SmartCantonese reset clears the waiting blended reset. If that happened, the optional
+    // sidecar failed for a mode the user has already left; the loaded engine is still good.
+    const waiting = pendingReset !== null;
+    cangjieState = 'idle';
+    pendingReset = null;
+    if (!waiting) return;
+    loaded = false;
+    send({ type: 'error', message: error?.message ?? String(error) });
   }
 }
 
@@ -194,12 +270,30 @@ self.onmessage = event => {
   const seq = message.seq;
   try {
     switch (message.type) {
-      case 'reset':
-        scheme = Object.hasOwn(SCHEME_IDS, message.scheme) ? SCHEME_IDS[message.scheme] : SCHEME_IDS.newyale;
-        // Set the switch before the reset so the fresh composer starts with it.
-        if (typeof message.abbreviations === 'boolean')
-          wasm.kk_set_abbreviations(message.abbreviations ? 1 : 0);
-        wasm.kk_reset(scheme);
+      case 'reset': {
+        const wantsBlended = message.mode === 'blended';
+        if (wantsBlended && cangjieState !== 'ready') {
+          // A newer reset replaces whatever the sidecar fetch was preparing. Switching back to
+          // SmartCantonese during the fetch applies at once and drops the waiting 混 reset.
+          if (cangjieState === 'loading') {
+            pendingReset = { message, epoch, seq };
+            return;
+          }
+          loadCangjie({ message, epoch, seq });
+          return;
+        }
+        pendingReset = null;
+        applyReset(message);
+        // The sidecar may already be resident from an earlier visit, while this client never saw
+        // the mode-ready for it (it left mid-download). Announce readiness on every blended reset.
+        if (message.mode === 'blended') send({ type: 'mode-ready', mode: 'blended', epoch, seq });
+        send(snapshot('', epoch, seq));
+        return;
+      }
+      case 'english':
+        english = message.enabled === true;
+        if (pendingReset) pendingReset.message.english = english;
+        wasm.kk_set_english(english ? 1 : 0);
         send(snapshot('', epoch, seq));
         return;
       case 'key':
@@ -211,6 +305,9 @@ self.onmessage = event => {
         send(snapshot(takeCommit(), epoch, seq));
         return;
       case 'abbreviations':
+        // The reset that lands with the 混 sidecar must not restore the setting this switch just
+        // changed while the sidecar was in flight.
+        if (pendingReset) pendingReset.message.abbreviations = message.enabled === true;
         wasm.kk_set_abbreviations(message.enabled ? 1 : 0);
         send(snapshot('', epoch, seq));
         return;

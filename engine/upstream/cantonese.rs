@@ -4205,6 +4205,61 @@ impl SmartCantoneseComposer {
         list.truncate(cap);
         list
     }
+}
+
+/// Canonical SSOT lookup for scheme-native Cantonese `@CI:` phrase initial acronyms
+/// (used by `BlendedMixed` so it shares the exact 25-symbol phonological onset encoder
+/// and `"<word>\t<bk>"` payload parsing with `SmartCantoneseComposer`).
+pub fn lookup_cantonese_acronym_phrases(
+    scheme: CantoneseScheme,
+    fuzzy_lazy_sounds: bool,
+    lexicon: &LexiconStore,
+    raw_slice: &str,
+    cap: usize,
+) -> Vec<(String, f32)> {
+    let mut composer = SmartCantoneseComposer::new(scheme, fuzzy_lazy_sounds, 15, false);
+    composer.enable_phonological_abbreviations = true;
+    let probes = composer.tokenize_scheme_onset_queries(raw_slice);
+    if probes.is_empty() {
+        return Vec::new();
+    }
+    let mut best: HashMap<String, (f32, bool)> = HashMap::new();
+    for (code, _spans, onset_pen, is_jp_last) in probes {
+        let ci_key = format!("{CANTONESE_ANCHOR_PREFIX}{code}");
+        for hit in lexicon.find_unigrams(&ci_key).into_iter().take(32) {
+            // Cooked KLM stores `"<word>\t<bk>"`; minimal unit fixtures may store bare `"<word>"`.
+            let word = hit
+                .value
+                .split_once('\t')
+                .map(|(w, _)| w)
+                .unwrap_or(hit.value);
+            if word.is_empty() {
+                continue;
+            }
+            let score = hit.log_prob + onset_pen;
+            best.entry(word.to_string())
+                .and_modify(|cur| {
+                    if (cur.1 && !is_jp_last) || (cur.1 == is_jp_last && score > cur.0) {
+                        *cur = (score, is_jp_last);
+                    }
+                })
+                .or_insert((score, is_jp_last));
+        }
+    }
+    let mut out: Vec<(String, f32, bool)> = best
+        .into_iter()
+        .map(|(w, (sc, jp))| (w, sc, jp))
+        .collect();
+    out.sort_by(|a, b| {
+        a.2.cmp(&b.2)
+            .then_with(|| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal))
+            .then_with(|| a.0.cmp(&b.0))
+    });
+    out.truncate(cap);
+    out.into_iter().map(|(w, sc, _)| (w, sc)).collect()
+}
+
+impl SmartCantoneseComposer {
 
     /// Queries opt-in intra-word mixed full-syllable + initial-onset phrases (`首字母混拼`, e.g.
     /// `dunglc`/`dlcha`/`dunglcha -> 凍檸茶`, `gwongdw`/`gdwaa -> 廣東話`, `sfaan -> 食飯`)
@@ -7906,9 +7961,7 @@ impl SmartCantoneseComposer {
             user_cache
                 .overrides
                 .insert(choice.qstring.clone(), choice.text.clone());
-            user_cache
-                .dirty_overrides
-                .push((choice.qstring.clone(), choice.text.clone()));
+            user_cache.push_dirty_override(choice.qstring.clone(), choice.text.clone());
         }
 
         self.redecode(lexicon, user_cache);
@@ -7927,9 +7980,7 @@ impl SmartCantoneseComposer {
                 );
                 let learned_prob = -0.15f32;
                 user_cache.bigrams.insert(key.clone(), learned_prob);
-                user_cache
-                    .dirty_bigrams
-                    .push((key.0, key.1, key.2, learned_prob));
+                user_cache.push_dirty_bigram(key.0, key.1, key.2, learned_prob);
             }
         }
 

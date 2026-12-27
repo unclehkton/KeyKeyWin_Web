@@ -232,8 +232,8 @@ test('pagehide forgets an imported .cin table and falls back to SmartCantonese',
   await new Promise(resolve => setTimeout(resolve, 0));
 
   assert.deepEqual(modeButtons(harness).map(button => button.dataset.mode),
-    ['smart', 'newyale', 'relaxhk', 'custom-3']);
-  const custom = modeButtons(harness).find(button => button.dataset.mode === 'custom-3');
+    ['smart', 'blended', 'newyale', 'relaxhk', 'custom-4']);
+  const custom = modeButtons(harness).find(button => button.dataset.mode === 'custom-4');
   assert.equal(custom.getAttribute('aria-pressed'), 'true');
   assert.equal(importStatus.textContent, 'demo 已載入（只喺今次開頁有效）。');
 
@@ -247,7 +247,7 @@ test('pagehide forgets an imported .cin table and falls back to SmartCantonese',
   harness.window.dispatchEvent('pagehide', { persisted: true });
 
   assert.deepEqual(modeButtons(harness).map(button => button.dataset.mode),
-    ['smart', 'newyale', 'relaxhk'], 'the imported mode button is gone');
+    ['smart', 'blended', 'newyale', 'relaxhk'], 'the imported mode button is gone');
   const smart = modeButtons(harness).find(button => button.dataset.mode === 'smart');
   assert.equal(smart.getAttribute('aria-pressed'), 'true', 'the page falls back to SmartCantonese');
   assert.equal(importStatus.textContent, '', 'the import notice is gone');
@@ -355,7 +355,7 @@ test('an import that finishes after pagehide adds no table and shows no filename
   await tick();
 
   assert.deepEqual(modeButtons(harness).map(button => button.dataset.mode),
-    ['smart', 'newyale', 'relaxhk'], 'the forgotten page has no imported mode');
+    ['smart', 'blended', 'newyale', 'relaxhk'], 'the forgotten page has no imported mode');
   assert.equal(importStatus.textContent, '', 'the filename and notice stay gone');
   assert.equal(importCin.value, '', 'the file selection is still gone');
 });
@@ -378,7 +378,7 @@ test('an import that fails after pagehide does not repaint the cleared status', 
   await tick();
 
   assert.deepEqual(modeButtons(harness).map(button => button.dataset.mode),
-    ['smart', 'newyale', 'relaxhk'], 'a failed import adds no mode');
+    ['smart', 'blended', 'newyale', 'relaxhk'], 'a failed import adds no mode');
   assert.equal(importStatus.textContent, '', 'the failure message does not return after pagehide');
   assert.equal(importCin.value, '');
 });

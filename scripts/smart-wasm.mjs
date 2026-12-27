@@ -63,6 +63,27 @@ export class SmartEngine {
     return JSON.parse(this.#readText(this.exports.kk_info_len, this.exports.kk_info));
   }
 
+  /** Loads the lazily fetched Cangjie 3/5 sidecar into the already loaded engine. */
+  loadCangjieBrotli(bytes) {
+    const [ptr, len] = this.#copyIn(bytes);
+    const rc = this.exports.kk_load_cin_brotli(ptr, len);
+    if (len > 0) this.exports.kk_dealloc(ptr, len);
+    if (rc !== 0) throw new Error(`kk_load_cin_brotli failed (${rc}): ${this.error()}`);
+    return this.info();
+  }
+
+  /** 0 = SmartCantonese, 1 = 混 (BlendedMixed). */
+  setMode(mode) {
+    const rc = this.exports.kk_set_mode(mode === 'blended' ? 1 : 0);
+    if (rc !== 0) throw new Error(`kk_set_mode failed (${rc})`);
+  }
+
+  /** Opt-in `@E:` English translation layer. */
+  setEnglish(enable) {
+    const rc = this.exports.kk_set_english(enable ? 1 : 0);
+    if (rc !== 0) throw new Error(`kk_set_english failed (${rc})`);
+  }
+
   reset(schemeId) {
     const rc = this.exports.kk_reset(schemeId);
     if (rc !== 0) throw new Error(`kk_reset failed (${rc})`);
@@ -125,6 +146,14 @@ export class SmartEngine {
 
   candidates() {
     const joined = this.#readText(this.exports.kk_candidates_len, this.exports.kk_candidates);
+    return joined.length === 0 ? [] : joined.split('\n');
+  }
+
+  annotations() {
+    const joined = this.#readText(
+      this.exports.kk_candidate_annotations_len,
+      this.exports.kk_candidate_annotations,
+    );
     return joined.length === 0 ? [] : joined.split('\n');
   }
 

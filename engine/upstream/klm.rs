@@ -17,6 +17,7 @@ use crate::win_ffi::{klm_file_cache_identity, ReadOnlyMmap, SqliteDb, StepResult
 pub const KLM_MAGIC: &[u8; 8] = b"KKLM2026";
 pub const KLM_VERSION: u32 = 2;
 pub const KLM_VERSION_V1: u32 = 1;
+pub const ENGLISH_KEY_PREFIX: &str = "@E:";
 const HEADER_SIZE: usize = 64;
 const SECTION_COUNT: usize = 11;
 const DIR_ENTRY_SIZE: usize = 16;
@@ -471,7 +472,7 @@ impl LexiconStore {
             }
         }
 
-        let mut version = String::from("1.0.34-win11");
+        let mut version = String::from("1.0.38-win11");
         if db.has_table("cooked_information")? {
             if let Ok(mut st) = db.prepare("SELECT value FROM cooked_information WHERE key = 'version' LIMIT 1") {
                 if let Ok(StepResult::Row) = st.step() {
@@ -918,6 +919,89 @@ impl LexiconStore {
         None
     }
 
+    /// `O(log N + K)` binary-searched prefix scan over sorted `SEC_UNIGRAM_GROUPS`.
+    /// Returns up to `max_groups` `(qstring, hits)` pairs whose key starts with `prefix`.
+    pub fn find_unigrams_by_prefix<'a>(
+        &'a self,
+        prefix: &str,
+        max_groups: usize,
+    ) -> Vec<(&'a str, Vec<UnigramHit<'a>>)> {
+        if prefix.is_empty() || max_groups == 0 {
+            return Vec::new();
+        }
+        let grp = self.sec_bytes(SEC_UNIGRAM_GROUPS);
+        let count = self.sections[SEC_UNIGRAM_GROUPS].count;
+        let p_bytes = prefix.as_bytes();
+        let mut lo = 0usize;
+        let mut hi = count;
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            let Some(base) = mid.checked_mul(16) else {
+                break;
+            };
+            let Some(row) = grp.get(base..base.saturating_add(16)) else {
+                break;
+            };
+            let q_off = u32::from_le_bytes(row[0..4].try_into().unwrap()) as usize;
+            let q_len = u16::from_le_bytes(row[4..6].try_into().unwrap()) as usize;
+            let Some(mid_bytes) = self.arena().get(q_off..q_off.saturating_add(q_len)) else {
+                break;
+            };
+            if mid_bytes < p_bytes {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        let ent = self.sec_bytes(SEC_UNIGRAM_ENTRIES);
+        let total = self.sections[SEC_UNIGRAM_ENTRIES].count;
+        let mut out = Vec::new();
+        for idx in lo..count {
+            if out.len() >= max_groups {
+                break;
+            }
+            let Some(base) = idx.checked_mul(16) else {
+                break;
+            };
+            let Some(row) = grp.get(base..base.saturating_add(16)) else {
+                break;
+            };
+            let q_off = u32::from_le_bytes(row[0..4].try_into().unwrap()) as usize;
+            let q_len = u16::from_le_bytes(row[4..6].try_into().unwrap()) as usize;
+            let Some(qstr) = self.get_str(q_off, q_len) else {
+                break;
+            };
+            if !qstr.starts_with(prefix) {
+                break;
+            }
+            let cnt = u16::from_le_bytes(row[6..8].try_into().unwrap()) as usize;
+            let first = u32::from_le_bytes(row[8..12].try_into().unwrap()) as usize;
+            let end = first.saturating_add(cnt).min(total);
+            let mut hits = Vec::with_capacity(end.saturating_sub(first));
+            for i in first..end {
+                let Some(ebase) = i.checked_mul(16) else {
+                    break;
+                };
+                let Some(erow) = ent.get(ebase..ebase.saturating_add(16)) else {
+                    break;
+                };
+                let v_off = u32::from_le_bytes(erow[0..4].try_into().unwrap()) as usize;
+                let v_len = u16::from_le_bytes(erow[4..6].try_into().unwrap()) as usize;
+                let prob = f32::from_le_bytes(erow[8..12].try_into().unwrap());
+                let backoff = f32::from_le_bytes(erow[12..16].try_into().unwrap());
+                if let Some(val) = self.get_str(v_off, v_len) {
+                    hits.push(UnigramHit {
+                        value: val,
+                        log_prob: prob,
+                        backoff,
+                    });
+                }
+            }
+            out.push((qstr, hits));
+        }
+        out
+    }
+
     pub fn find_unigrams<'a>(&'a self, qstring: &str) -> Vec<UnigramHit<'a>> {
         let Some((first, cnt)) = self.find_unigram_group(qstring) else {
             return Vec::new();
@@ -980,6 +1064,86 @@ impl LexiconStore {
             }
         }
         None
+    }
+
+    /// Zero-alloc `O(log N + K)` contiguous range scan over `SEC_BIGRAM_ENTRIES` (sorted by
+    /// `(prev, curr_qstring, curr_val)`) returning max bigram `log_prob` per `curr_val` after `prev`.
+    pub fn collect_bigram_scores_after_prev<'a>(
+        &'a self,
+        prev: &str,
+        out: &mut HashMap<&'a str, f32>,
+    ) {
+        if prev.is_empty() {
+            return;
+        }
+        let bi = self.sec_bytes(SEC_BIGRAM_ENTRIES);
+        let count = self.sections[SEC_BIGRAM_ENTRIES].count;
+        if count == 0 {
+            return;
+        }
+        let arena = self.arena();
+        let target = prev.as_bytes();
+        let mut lo = 0usize;
+        let mut hi = count;
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            let Some(base) = mid.checked_mul(24) else {
+                return;
+            };
+            let Some(row) = bi.get(base..base.saturating_add(24)) else {
+                return;
+            };
+            let p_off = u32::from_le_bytes([row[0], row[1], row[2], row[3]]) as usize;
+            let p_len = u16::from_le_bytes([row[4], row[5]]) as usize;
+            let Some(p_bytes) = arena.get(p_off..p_off.saturating_add(p_len)) else {
+                return;
+            };
+            if p_bytes < target {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        for idx in lo..count {
+            let Some(base) = idx.checked_mul(24) else {
+                break;
+            };
+            let Some(row) = bi.get(base..base.saturating_add(24)) else {
+                break;
+            };
+            let p_off = u32::from_le_bytes([row[0], row[1], row[2], row[3]]) as usize;
+            let p_len = u16::from_le_bytes([row[4], row[5]]) as usize;
+            let Some(p_bytes) = arena.get(p_off..p_off.saturating_add(p_len)) else {
+                break;
+            };
+            if p_bytes != target {
+                break;
+            }
+            let q_len = u16::from_le_bytes([row[6], row[7]]) as usize;
+            let q_off = u32::from_le_bytes([row[8], row[9], row[10], row[11]]) as usize;
+            let c_off = u32::from_le_bytes([row[12], row[13], row[14], row[15]]) as usize;
+            let c_len = u16::from_le_bytes([row[16], row[17]]) as usize;
+            let Some(c_bytes) = arena.get(c_off..c_off.saturating_add(c_len)) else {
+                continue;
+            };
+            let Ok(curr_val) = std::str::from_utf8(c_bytes) else {
+                continue;
+            };
+            let bits = u32::from_le_bytes([row[20], row[21], row[22], row[23]]);
+            let mut prob = f32::from_bits(bits);
+            if let Some(q_bytes) = arena.get(q_off..q_off.saturating_add(q_len)) {
+                if q_bytes.starts_with(b"@C:") {
+                    prob += 0.15;
+                }
+            }
+            out.entry(curr_val)
+                .and_modify(|best| {
+                    if prob > *best {
+                        *best = prob;
+                    }
+                })
+                .or_insert(prob);
+        }
     }
 
     pub fn find_bpmf_chars(&self, abs_key: &str) -> Vec<String> {
@@ -1864,5 +2028,35 @@ mod tests {
 
         drop(store);
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn test_find_unigrams_by_prefix_english_namespace() {
+        let mut unigrams: BTreeMap<String, Vec<(String, f32, f32)>> = BTreeMap::new();
+        unigrams.insert("@E:but".to_string(), vec![("但係".to_string(), -1.1, 0.0)]);
+        unigrams.insert("@E:butter".to_string(), vec![("牛油".to_string(), -1.3, 0.0)]);
+        unigrams.insert("@E:button".to_string(), vec![("掣".to_string(), -1.5, 0.0)]);
+        unigrams.insert("@E:cat".to_string(), vec![("貓".to_string(), -1.2, 0.0)]);
+
+        let bytes = build_klm_bytes(&KlmBuildInput {
+            version: "1.0.36-win11-test".to_string(),
+            unigrams,
+            bigrams: Vec::new(),
+            bpmf_fwd: BTreeMap::new(),
+            bpmf_rev: BTreeMap::new(),
+            assoc: BTreeMap::new(),
+            tc2sc_stage0: BTreeMap::new(),
+            tc2sc_stage1: BTreeMap::new(),
+            system_cins: Vec::new(),
+            canned_messages_xml: String::new(),
+        })
+        .unwrap();
+        let store = LexiconStore::from_owned_bytes(bytes).unwrap();
+        let rows = store.find_unigrams_by_prefix("@E:but", 8);
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].0, "@E:but");
+        assert_eq!(rows[0].1[0].value, "但係");
+        assert_eq!(rows[1].0, "@E:butter");
+        assert_eq!(rows[2].0, "@E:button");
     }
 }

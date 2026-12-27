@@ -204,14 +204,14 @@ test('built tables keep source order, codepoint candidates, and no reserved key'
   assert.deepEqual(queryCandidates(createIndex(newyale.keys), 'a').slice(0, 3).map(candidate => candidate.value), ['啊', '阿', '呀']);
 });
 
-test('the site exposes SmartCantonese, NewYale and RelaxHK only', async () => {
+test('the site exposes SmartCantonese, blended, NewYale and RelaxHK only', async () => {
   const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
   const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
   const builder = await readFile(new URL('../scripts/build-tables.mjs', import.meta.url), 'utf8');
-  assert.deepEqual([...app.matchAll(/\['(smart|newyale|relaxhk|quick|cangjie)',\s*'[^']+'\]/g)].map(match => match[1]),
-    ['smart', 'newyale', 'relaxhk']);
+  assert.deepEqual([...app.matchAll(/\['(smart|blended|newyale|relaxhk|quick|cangjie)',\s*'[^']+'\]/g)].map(match => match[1]),
+    ['smart', 'blended', 'newyale', 'relaxhk']);
   assert.deepEqual([...html.matchAll(/data-mode="([^"]+)"/g)].map(match => match[1]),
-    ['smart', 'newyale', 'relaxhk']);
+    ['smart', 'blended', 'newyale', 'relaxhk']);
   assert.deepEqual([...builder.matchAll(/\['[^']+\.cin', '(newyale|relaxhk|cangjie)',/g)].map(match => match[1]),
     ['newyale', 'relaxhk']);
   await assert.rejects(readFile(new URL('../public/data/cangjie.json', import.meta.url)), { code: 'ENOENT' });

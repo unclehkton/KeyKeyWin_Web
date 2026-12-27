@@ -57,9 +57,9 @@ p { margin: 0; }
 .scheme[hidden] { display: none; }
 #scheme { min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); padding: 8px 12px; }
 /* The experimental initial-abbreviation switch: same secondary weight as the scheme picker. */
-.abbrev { display: inline-flex; align-items: center; gap: 8px; font-size: .875rem; font-weight: 600; }
-.abbrev[hidden] { display: none; }
-#abbrev { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: Highlight; }
+.abbrev, .english { display: inline-flex; align-items: center; gap: 8px; font-size: .875rem; font-weight: 600; }
+.abbrev[hidden], .english[hidden] { display: none; }
+#abbrev, #english { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: Highlight; }
 textarea, #code { width: 100%; border: 1px solid var(--line); border-radius: 8px; background: var(--inset); color: var(--text); padding: 16px; }
 /* The live sentence preview for SmartCantonese: the composer's decoded text, in the same block as
    the code field so a phone keeps both above the keyboard. */
@@ -73,6 +73,9 @@ textarea { display: block; min-height: calc(3 * 1.75em + 34px); resize: vertical
 .candidates { display: flex; flex-wrap: wrap; gap: 8px; min-height: 56px; }
 .candidates button { display: inline-flex; align-items: center; gap: 8px; min-width: 64px; justify-content: center; font-size: 1.125rem; }
 .candidates kbd { color: var(--muted); font: .75rem system-ui, sans-serif; }
+/* The 混 mode and the English switch annotate a candidate with where it came from
+   (`tlw · 倉`, `but · 英譯`). Keep it secondary so the character stays the focus. */
+.candidates .annotation { color: var(--muted); font-size: .75rem; font-weight: 500; white-space: nowrap; }
 .pager { display: flex; gap: 8px; margin-top: 8px; }
 button:disabled { cursor: not-allowed; opacity: .5; }
 .empty { color: var(--muted); padding: 8px 0; }

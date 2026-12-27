@@ -38,3 +38,16 @@ pub struct UserLearningCache {
     pub dirty_generic_orders: Vec<(String, String, String, u32, i64)>,
     pub dirty_candidate_freqs: Vec<(String, String, i64, i64)>,
 }
+
+impl UserLearningCache {
+    /// Upstream `user_db` queues a persistent write here. The page-lifetime cache has no writer,
+    /// so it keeps the queue for shape compatibility but it is never flushed anywhere.
+    pub fn push_dirty_override(&mut self, qstring: String, text: String) {
+        self.dirty_overrides.push((qstring, text));
+    }
+
+    /// See [`Self::push_dirty_override`]; the queue stays in memory only.
+    pub fn push_dirty_bigram(&mut self, prev: String, curr_q: String, curr: String, prob: f32) {
+        self.dirty_bigrams.push((prev, curr_q, curr, prob));
+    }
+}

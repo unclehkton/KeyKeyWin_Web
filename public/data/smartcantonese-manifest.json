@@ -1,22 +1,47 @@
 {
-  "version": "1.0.34-win11-2026-keykeyweb",
+  "version": "1.0.38-win11-2026-keykeyweb",
   "source": {
     "file": "KeyKeyLexicon.klm",
-    "bytes": 47414792,
-    "sha256": "b4212bce89c4ff8588870175554b82fba9c73136aeffdf6a9eeabd6772e4ca99"
+    "bytes": 47537328,
+    "sha256": "bfa68b2fd5392af780c60e82c3dddc71a4b6a5f06a6d4d1090cedfc663e8d318"
   },
-  "unigram_entries": 462015,
-  "unigram_groups": 278158,
+  "unigram_entries": 466533,
+  "unigram_groups": 280162,
   "bigram_entries": 11106,
   "lexicon": {
     "file": "smartcantonese.lex",
     "codec": "brotli",
-    "uncompressed_bytes": 22606552,
-    "compressed_bytes": 5402460,
-    "compressed_sha256": "904eb123d8a343644e363df58cb75e3c9b27edfae4f6c97ff9d57d5adc1f3e4f"
+    "uncompressed_bytes": 22729264,
+    "compressed_bytes": 5429370,
+    "compressed_sha256": "c078f95a3d42b828c9618a63c1aa21d9d0e1ecb91d45e100d8204614316fc630"
+  },
+  "english": {
+    "file": "english.json",
+    "words": 2004,
+    "bytes": 56541,
+    "sha256": "b04d603efec30865397543f8766154da7ef36afb38419984294c7ffb2ce2d666"
+  },
+  "cangjie": {
+    "file": "blended-cangjie.lex",
+    "codec": "brotli",
+    "uncompressed_bytes": 3625096,
+    "compressed_bytes": 703885,
+    "compressed_sha256": "08ececf43a4c666e6d9157ee5f88ba66b7205a3f3c3e8d97068f5ea1feed7709",
+    "tables": [
+      {
+        "id": "Generic-cj-cin",
+        "keys": 58092,
+        "entries": 70930
+      },
+      {
+        "id": "Generic-cj5-hk-cin",
+        "keys": 108049,
+        "entries": 132369
+      }
+    ]
   },
   "wasm": {
-    "bytes": 775745,
-    "sha256": "e8d2d6f2924beac9797aacb6fcd2909131492f664db5597f4286686f5fee8c25"
+    "bytes": 897869,
+    "sha256": "70717f561cd96494e2209f82b51a67c9f8f7cca02cf32e139dee3f15344d7c9b"
   }
 }

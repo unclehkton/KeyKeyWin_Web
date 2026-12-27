@@ -7,6 +7,8 @@
 //
 // Outputs (committed, and counted by scripts/check-size.mjs):
 //   public/data/smartcantonese.lex           Brotli-compressed KKLM2026 web lexicon
+//   public/data/blended-cangjie.lex          lazily loaded Cangjie 3/5 tables for the 混 mode
+//   public/data/english.json                 lazy @E: map for the table modes' 英譯 switch
 //   public/data/smartcantonese.wasm          wasm32 module (decompresses the lexicon in wasm)
 //   public/data/smartcantonese-manifest.json sizes, digests and counts for attribution/tests
 //
@@ -29,16 +31,18 @@ import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 
-// The pinned upstream lexicon: the portable release `v1.0.34` build artifact.
+// The pinned upstream lexicon: the portable release `v1.0.38` build artifact.
 const SOURCE = join(root, 'data-src', 'KeyKeyLexicon.klm');
-const SOURCE_BYTES = 47_414_792;
-const SOURCE_SHA256 = 'b4212bce89c4ff8588870175554b82fba9c73136aeffdf6a9eeabd6772e4ca99';
+const SOURCE_BYTES = 47_537_328;
+const SOURCE_SHA256 = 'bfa68b2fd5392af780c60e82c3dddc71a4b6a5f06a6d4d1090cedfc663e8d318';
 
 // Stamped into the web lexicon; it also records where the data came from.
-const LEXICON_VERSION = '1.0.34-win11-2026-keykeyweb';
+const LEXICON_VERSION = '1.0.38-win11-2026-keykeyweb';
 
 const DATA_DIR = join(root, 'public', 'data');
 const LEXICON_OUT = join(DATA_DIR, 'smartcantonese.lex');
+const CANGJIE_OUT = join(DATA_DIR, 'blended-cangjie.lex');
+const ENGLISH_OUT = join(DATA_DIR, 'english.json');
 const WASM_OUT = join(DATA_DIR, 'smartcantonese.wasm');
 const MANIFEST_OUT = join(DATA_DIR, 'smartcantonese-manifest.json');
 
@@ -54,7 +58,7 @@ function run(command, args, options = {}) {
 async function main() {
   const source = await readFile(SOURCE).catch(() => {
     throw new Error(
-      `缺少 ${SOURCE}。由上游 release v1.0.34 抽取（見 README），再重試。`,
+      `缺少 ${SOURCE}。由上游 release v1.0.38 抽取（見 README），再重試。`,
     );
   });
   if (source.length !== SOURCE_BYTES)
@@ -77,6 +81,7 @@ async function main() {
     '--out', rawLexicon,
     '--version', LEXICON_VERSION,
     '--with-newyale-cin',
+    '--english-json', ENGLISH_OUT,
     '--verify',
   ]);
   process.stderr.write(built.stderr);
@@ -84,8 +89,26 @@ async function main() {
   const groups = /groups=(\d+)/.exec(built.stderr);
   const entries = /unigrams=(\d+)/.exec(built.stderr);
   const bigrams = /bigrams=(\d+)/.exec(built.stderr);
+  const english = /wrote .*: (\d+) English words/.exec(built.stderr);
   if (!/BIT-EXACT SUBSET/.test(built.stderr))
     throw new Error('weblex did not confirm a bit-exact subset; refusing to publish');
+
+  // The 混 mode's Cangjie tables travel as a separate sidecar, fetched only when that mode is
+  // selected. SmartCantonese alone keeps its low first-load weight.
+  const rawCangjie = join(root, 'engine', 'target', 'blended-cangjie.klm');
+  const builtCangjie = run(weblex, [
+    '--klm', SOURCE,
+    '--out', rawCangjie,
+    '--version', LEXICON_VERSION,
+    '--with-cangjie-cins',
+    '--cins-only',
+    '--verify',
+  ]);
+  process.stderr.write(builtCangjie.stderr);
+  if (!/CANGJIE SIDECAR intact/.test(builtCangjie.stderr))
+    throw new Error('weblex did not confirm the Cangjie sidecar; refusing to publish');
+  const cangjieCounts = [...builtCangjie.stderr.matchAll(/keeping (\S+): (\d+) keys, (\d+) entries/g)]
+    .map(match => ({ id: match[1], keys: Number(match[2]), entries: Number(match[3]) }));
 
   const raw = await readFile(rawLexicon);
   const compressed = brotliCompressSync(raw, {
@@ -95,12 +118,22 @@ async function main() {
       [zlibConstants.BROTLI_PARAM_SIZE_HINT]: raw.length,
     },
   });
+  const rawCj = await readFile(rawCangjie);
+  const cangjieCompressed = brotliCompressSync(rawCj, {
+    params: {
+      [zlibConstants.BROTLI_PARAM_QUALITY]: 11,
+      [zlibConstants.BROTLI_PARAM_LGWIN]: 24,
+      [zlibConstants.BROTLI_PARAM_SIZE_HINT]: rawCj.length,
+    },
+  });
   const wasm = await readFile(
     join(root, 'engine', 'target', 'wasm32-unknown-unknown', 'release', 'keykey_smartcantonese_web.wasm'),
   );
+  const englishBytes = await readFile(ENGLISH_OUT);
 
   await mkdir(DATA_DIR, { recursive: true });
   await writeFile(LEXICON_OUT, compressed);
+  await writeFile(CANGJIE_OUT, cangjieCompressed);
   await writeFile(WASM_OUT, wasm);
   await writeFile(MANIFEST_OUT, `${JSON.stringify({
     version: LEXICON_VERSION,
@@ -115,6 +148,20 @@ async function main() {
       compressed_bytes: compressed.length,
       compressed_sha256: createHash('sha256').update(compressed).digest('hex'),
     },
+    english: {
+      file: 'english.json',
+      words: english ? Number(english[1]) : null,
+      bytes: englishBytes.length,
+      sha256: createHash('sha256').update(englishBytes).digest('hex'),
+    },
+    cangjie: {
+      file: 'blended-cangjie.lex',
+      codec: 'brotli',
+      uncompressed_bytes: rawCj.length,
+      compressed_bytes: cangjieCompressed.length,
+      compressed_sha256: createHash('sha256').update(cangjieCompressed).digest('hex'),
+      tables: cangjieCounts,
+    },
     wasm: {
       bytes: wasm.length,
       sha256: createHash('sha256').update(wasm).digest('hex'),
@@ -122,6 +169,8 @@ async function main() {
   }, null, 2)}\n`);
 
   console.log(`\n${LEXICON_OUT}: ${compressed.length} bytes (uncompressed ${raw.length})`);
+  console.log(`${ENGLISH_OUT}: ${englishBytes.length} bytes`);
+  console.log(`${CANGJIE_OUT}: ${cangjieCompressed.length} bytes (uncompressed ${rawCj.length})`);
   console.log(`${WASM_OUT}: ${wasm.length} bytes`);
   console.log(`${MANIFEST_OUT}: written`);
 }

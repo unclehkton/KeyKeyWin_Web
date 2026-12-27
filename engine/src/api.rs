@@ -4,7 +4,11 @@
 //! the desktop-equivalent session configuration and a stable, serialisable result shape so the two
 //! targets can be compared keystroke-for-keystroke.
 
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
 use crate::cantonese::{CantoneseCandidateChoice, CantoneseScheme, SmartCantoneseComposer};
+use crate::cin::CinTable;
 use crate::klm::LexiconStore;
 use crate::user_db::UserLearningCache;
 
@@ -58,8 +62,11 @@ impl QueryOutcome {
 
 /// A loaded lexicon plus the (empty, session-only) learning cache.
 pub struct Engine {
-    lexicon: LexiconStore,
-    cache: UserLearningCache,
+    pub(crate) lexicon: LexiconStore,
+    pub(crate) cache: UserLearningCache,
+    /// Cangjie 3 / Cangjie 5 HK tables for the 混 mode, loaded from a lazy sidecar. Empty until the
+    /// host asks for that mode, so plain SmartCantonese never pays for them.
+    pub(crate) cangjie: BTreeMap<String, Arc<CinTable>>,
 }
 
 impl Engine {
@@ -70,6 +77,7 @@ impl Engine {
         Ok(Engine {
             lexicon,
             cache: UserLearningCache::default(),
+            cangjie: BTreeMap::new(),
         })
     }
 
@@ -132,10 +140,7 @@ impl Engine {
     }
 
     /// The candidate list for the current cursor, in desktop order.
-    pub fn candidates(
-        &self,
-        composer: &SmartCantoneseComposer,
-    ) -> Vec<CantoneseCandidateChoice> {
+    pub fn candidates(&self, composer: &SmartCantoneseComposer) -> Vec<CantoneseCandidateChoice> {
         composer.collect_candidates(&self.lexicon, &self.cache)
     }
 

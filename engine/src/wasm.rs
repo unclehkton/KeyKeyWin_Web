@@ -14,17 +14,34 @@
 use std::sync::Mutex;
 
 use crate::api::Engine;
+use crate::blended::BlendedComposer;
 use crate::cantonese::{CantoneseCandidateChoice, CantoneseScheme, SmartCantoneseComposer};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Smart,
+    Blended,
+}
+
+#[derive(Clone)]
+enum Choice {
+    Cantonese(CantoneseCandidateChoice),
+    Direct { text: String, annotation: String },
+}
 
 struct State {
     engine: Option<Engine>,
     composer: Option<SmartCantoneseComposer>,
+    blended: Option<BlendedComposer>,
+    mode: Mode,
     /// Candidate list matching the last `kk_candidates` read; `kk_select` indexes into it.
-    choices: Vec<CantoneseCandidateChoice>,
+    choices: Vec<Choice>,
     /// Set whenever the composition moves, so the list is rebuilt on the next read.
     choices_stale: bool,
     /// Experimental `@CI:` initial abbreviations; off by default, like the desktop session.
     abbreviations: bool,
+    /// Opt-in English translation layer (`@E:`), off by default like upstream.
+    english: bool,
     /// Text to insert into the host document (buffer overflow, or an auto-commit).
     pending_commit: String,
     last_error: String,
@@ -33,9 +50,12 @@ struct State {
 static STATE: Mutex<State> = Mutex::new(State {
     engine: None,
     composer: None,
+    blended: None,
+    mode: Mode::Smart,
     choices: Vec::new(),
     choices_stale: true,
     abbreviations: false,
+    english: false,
     pending_commit: String::new(),
     last_error: String::new(),
 });
@@ -95,9 +115,11 @@ pub extern "C" fn kk_load_brotli(ptr: *const u8, len: usize) -> i32 {
             let mut state = STATE.lock().unwrap();
             state.engine = Some(engine);
             state.composer = None;
+            state.blended = None;
             state.choices.clear();
             state.choices_stale = true;
             state.abbreviations = false;
+            state.english = false;
             state.pending_commit.clear();
             state.last_error.clear();
             0
@@ -109,28 +131,99 @@ pub extern "C" fn kk_load_brotli(ptr: *const u8, len: usize) -> i32 {
     }
 }
 
+/// Selects the engine that [`kk_reset`] builds: 0 = SmartCantonese, 1 = 混 (BlendedMixed).
+/// Both composers are dropped so a mode switch cannot carry a stale composition across.
+#[no_mangle]
+pub extern "C" fn kk_set_mode(mode: u32) -> i32 {
+    let mut state = STATE.lock().unwrap();
+    state.mode = if mode == 1 {
+        Mode::Blended
+    } else {
+        Mode::Smart
+    };
+    state.composer = None;
+    state.blended = None;
+    state.choices.clear();
+    state.choices_stale = true;
+    state.pending_commit.clear();
+    0
+}
+
+/// Decompresses a Brotli KLM sidecar holding the Cangjie 3/5 tables and attaches it to the loaded
+/// engine. Returns 0 on success, negative on error (see [`kk_error`]).
+#[no_mangle]
+pub extern "C" fn kk_load_cin_brotli(ptr: *const u8, len: usize) -> i32 {
+    if ptr.is_null() || len == 0 {
+        STATE.lock().unwrap().last_error = "empty Cangjie sidecar".to_string();
+        return ERR_NO_ENGINE;
+    }
+    let input = unsafe { std::slice::from_raw_parts(ptr, len) };
+    let raw = match crate::brotli::decompress(input) {
+        Ok(raw) => raw,
+        Err(err) => {
+            STATE.lock().unwrap().last_error = err;
+            return ERR_NO_ENGINE;
+        }
+    };
+    let mut state = STATE.lock().unwrap();
+    let Some(engine) = state.engine.as_mut() else {
+        state.last_error = "no lexicon loaded".to_string();
+        return ERR_NO_ENGINE;
+    };
+    match engine.load_cangjie_sidecar(raw) {
+        Ok(_) => 0,
+        Err(err) => {
+            state.last_error = err;
+            ERR_NO_ENGINE
+        }
+    }
+}
+
+/// Enables or disables the opt-in English translation layer (`@E:`). Applies to the live
+/// SmartCantonese list, the 混 mode and every later reset. Returns 0 on success.
+#[no_mangle]
+pub extern "C" fn kk_set_english(enable: i32) -> i32 {
+    let mut state = STATE.lock().unwrap();
+    state.english = enable != 0;
+    state.choices.clear();
+    state.choices_stale = true;
+    0
+}
+
 /// Starts a fresh composer with the desktop configuration for the given scheme, plus the current
 /// initial-abbreviation switch. Clears the pending commit text.
 #[no_mangle]
 pub extern "C" fn kk_reset(scheme: u32) -> i32 {
-    let fresh = {
+    let (smart, blended, err) = {
         let state = STATE.lock().unwrap();
-        state
-            .engine
-            .as_ref()
-            .map(|e| e.composer(scheme_from_id(scheme), state.abbreviations))
-    };
-    match fresh {
-        Some(composer) => {
-            let mut state = STATE.lock().unwrap();
-            state.composer = Some(composer);
-            state.choices.clear();
-            state.choices_stale = true;
-            state.pending_commit.clear();
-            0
+        let Some(engine) = state.engine.as_ref() else {
+            return ERR_NO_ENGINE;
+        };
+        match state.mode {
+            Mode::Smart => (
+                Some(engine.composer(scheme_from_id(scheme), state.abbreviations)),
+                None,
+                String::new(),
+            ),
+            Mode::Blended => {
+                match engine.blended_composer(scheme_from_id(scheme), state.abbreviations) {
+                    Ok(composer) => (None, Some(composer), String::new()),
+                    Err(message) => (None, None, message),
+                }
+            }
         }
-        None => ERR_NO_ENGINE,
+    };
+    if !err.is_empty() {
+        STATE.lock().unwrap().last_error = err;
+        return ERR_NO_ENGINE;
     }
+    let mut state = STATE.lock().unwrap();
+    state.composer = smart;
+    state.blended = blended;
+    state.choices.clear();
+    state.choices_stale = true;
+    state.pending_commit.clear();
+    0
 }
 
 /// Enables or disables the upstream experimental phonological initial abbreviations (`@CI:`).
@@ -144,6 +237,7 @@ pub extern "C" fn kk_set_abbreviations(enable: i32) -> i32 {
     let State {
         engine,
         composer,
+        blended,
         choices,
         choices_stale,
         ..
@@ -153,9 +247,12 @@ pub extern "C" fn kk_set_abbreviations(enable: i32) -> i32 {
     };
     if let Some(composer) = composer.as_mut() {
         engine.set_abbreviations(composer, enable);
-        choices.clear();
-        *choices_stale = true;
     }
+    if let Some(blended) = blended.as_mut() {
+        blended.set_abbreviations(enable);
+    }
+    choices.clear();
+    *choices_stale = true;
     0
 }
 
@@ -172,9 +269,11 @@ pub extern "C" fn kk_load_raw(ptr: *const u8, len: usize) -> i32 {
             let mut state = STATE.lock().unwrap();
             state.engine = Some(engine);
             state.composer = None;
+            state.blended = None;
             state.choices.clear();
             state.choices_stale = true;
             state.abbreviations = false;
+            state.english = false;
             state.pending_commit.clear();
             state.last_error.clear();
             0
@@ -192,6 +291,7 @@ pub extern "C" fn kk_clear() -> i32 {
     let mut state = STATE.lock().unwrap();
     let State {
         composer,
+        blended,
         choices,
         choices_stale,
         pending_commit,
@@ -200,6 +300,9 @@ pub extern "C" fn kk_clear() -> i32 {
     if let Some(composer) = composer.as_mut() {
         composer.clear();
     }
+    if let Some(blended) = blended.as_mut() {
+        blended.clear();
+    }
     choices.clear();
     *choices_stale = true;
     pending_commit.clear();
@@ -207,17 +310,19 @@ pub extern "C" fn kk_clear() -> i32 {
 }
 
 /// Forgets the whole page session: the composition, the cached candidates, the pending commit
-/// text and every learned choice the engine's in-memory cache holds. Unlike [`kk_clear`], which
-/// only drops the composition so the user's session learning survives a mode switch, this is for
-/// a host that is leaving the page and keeps the module alive.
+/// text, the English switch and every learned choice the engine's in-memory cache holds. Unlike
+/// [`kk_clear`], which only drops the composition so the user's session learning survives a mode
+/// switch, this is for a host that is leaving the page and keeps the module alive.
 #[no_mangle]
 pub extern "C" fn kk_forget() -> i32 {
     let mut state = STATE.lock().unwrap();
     let State {
         engine,
         composer,
+        blended,
         choices,
         choices_stale,
+        english,
         pending_commit,
         ..
     } = &mut *state;
@@ -227,6 +332,10 @@ pub extern "C" fn kk_forget() -> i32 {
     if let Some(composer) = composer.as_mut() {
         composer.clear();
     }
+    if let Some(blended) = blended.as_mut() {
+        blended.clear();
+    }
+    *english = false;
     choices.clear();
     *choices_stale = true;
     pending_commit.clear();
@@ -243,24 +352,27 @@ pub extern "C" fn kk_key(cp: u32) -> i32 {
     let State {
         engine,
         composer,
+        blended,
         choices,
         choices_stale,
         pending_commit,
+        english,
         ..
     } = &mut *state;
-    match (engine.as_ref(), composer.as_mut()) {
-        (Some(engine), Some(composer)) => {
-            let overflow = engine.feed(composer, ch);
-            if !overflow.is_empty() {
-                pending_commit.push_str(&overflow);
-            }
-            choices.clear();
-            *choices_stale = true;
-            1
-        }
-        (None, _) => ERR_NO_ENGINE,
-        (_, None) => ERR_NO_COMPOSER,
+    let Some(engine) = engine.as_ref() else {
+        return ERR_NO_ENGINE;
+    };
+    let committed = match (composer.as_mut(), blended.as_mut()) {
+        (Some(composer), _) => engine.feed(composer, ch),
+        (_, Some(blended)) => engine.blended_feed(blended, ch, *english),
+        _ => return ERR_NO_COMPOSER,
+    };
+    if !committed.is_empty() {
+        pending_commit.push_str(&committed);
     }
+    choices.clear();
+    *choices_stale = true;
+    1
 }
 
 /// Deletes one character before the cursor. Returns 1 when something was deleted, 0 when there is
@@ -271,23 +383,25 @@ pub extern "C" fn kk_backspace() -> i32 {
     let State {
         engine,
         composer,
+        blended,
         choices,
         choices_stale,
         ..
     } = &mut *state;
-    match (engine.as_ref(), composer.as_mut()) {
-        (Some(engine), Some(composer)) => {
-            let removed = engine.backspace(composer);
-            choices.clear();
-            *choices_stale = true;
-            if removed {
-                1
-            } else {
-                0
-            }
-        }
-        (None, _) => ERR_NO_ENGINE,
-        (_, None) => ERR_NO_COMPOSER,
+    let Some(engine) = engine.as_ref() else {
+        return ERR_NO_ENGINE;
+    };
+    let removed = match (composer.as_mut(), blended.as_mut()) {
+        (Some(composer), _) => engine.backspace(composer),
+        (_, Some(blended)) => blended.backspace(),
+        _ => return ERR_NO_COMPOSER,
+    };
+    choices.clear();
+    *choices_stale = true;
+    if removed {
+        1
+    } else {
+        0
     }
 }
 
@@ -296,12 +410,61 @@ fn ensure_choices(state: &mut State) {
     if !state.choices_stale {
         return;
     }
-    let choices = match (state.engine.as_ref(), state.composer.as_ref()) {
-        (Some(engine), Some(composer)) => engine.candidates(composer),
-        _ => Vec::new(),
+    let english = state.english;
+    let mode = state.mode;
+    let choices = match mode {
+        Mode::Smart => match (state.engine.as_ref(), state.composer.as_ref()) {
+            (Some(engine), Some(composer)) => {
+                let mut list: Vec<Choice> = engine
+                    .candidates(composer)
+                    .into_iter()
+                    .map(Choice::Cantonese)
+                    .collect();
+                if english {
+                    let raw = composer.raw_ascii_text();
+                    if raw.len() >= 3
+                        && raw.bytes().all(|b| b.is_ascii_lowercase())
+                        && !composer.is_cursor_before_end()
+                    {
+                        let existing: std::collections::HashSet<String> = list
+                            .iter()
+                            .map(|choice| choice_text(choice).to_string())
+                            .collect();
+                        for (text, key) in engine.english_candidates(&raw, false, 12) {
+                            if !existing.contains(&text) {
+                                list.push(Choice::Direct {
+                                    text,
+                                    annotation: format!("{key} · 英譯"),
+                                });
+                            }
+                        }
+                    }
+                }
+                list
+            }
+            _ => Vec::new(),
+        },
+        Mode::Blended => match (state.engine.as_ref(), state.blended.as_ref()) {
+            (Some(engine), Some(blended)) => engine
+                .blended_candidates(blended, english)
+                .into_iter()
+                .map(|choice| Choice::Direct {
+                    text: choice.text,
+                    annotation: choice.annotation,
+                })
+                .collect(),
+            _ => Vec::new(),
+        },
     };
     state.choices = choices;
     state.choices_stale = false;
+}
+
+fn choice_text(choice: &Choice) -> &str {
+    match choice {
+        Choice::Cantonese(c) => c.text.as_str(),
+        Choice::Direct { text, .. } => text.as_str(),
+    }
 }
 
 /// Applies the candidate at `index` from the last candidate list.
@@ -316,46 +479,92 @@ pub extern "C" fn kk_select(index: usize) -> i32 {
     if index >= state.choices.len() {
         return ERR_BAD_INDEX;
     }
+    let mode = state.mode;
+    let english = state.english;
+    let choice = state.choices[index].clone();
     let State {
         engine,
         composer,
+        blended,
         choices,
         choices_stale,
         pending_commit,
         ..
     } = &mut *state;
-    let (Some(engine), Some(composer)) = (engine.as_mut(), composer.as_mut()) else {
+    let Some(engine) = engine.as_mut() else {
         return ERR_NO_ENGINE;
     };
-    match engine.select_candidate(composer, index) {
-        Ok(text) => {
-            if !text.is_empty() {
-                pending_commit.push_str(&text);
+    let text = match choice {
+        Choice::Cantonese(_) => {
+            if mode != Mode::Smart {
+                return ERR_NO_COMPOSER;
             }
-            choices.clear();
-            *choices_stale = true;
-            1
+            let Some(composer) = composer.as_mut() else {
+                return ERR_NO_COMPOSER;
+            };
+            match engine.select_candidate(composer, index) {
+                Ok(text) => text,
+                Err(()) => return ERR_BAD_INDEX,
+            }
         }
-        Err(()) => ERR_BAD_INDEX,
+        Choice::Direct { text, .. } => {
+            if mode == Mode::Blended {
+                let Some(blended) = blended.as_mut() else {
+                    return ERR_NO_COMPOSER;
+                };
+                match engine.blended_select(blended, index, english) {
+                    Ok(text) => text,
+                    Err(()) => return ERR_BAD_INDEX,
+                }
+            } else {
+                let Some(composer) = composer.as_mut() else {
+                    return ERR_NO_COMPOSER;
+                };
+                composer.clear();
+                text
+            }
+        }
+    };
+    if !text.is_empty() {
+        pending_commit.push_str(&text);
     }
+    choices.clear();
+    *choices_stale = true;
+    1
 }
 
-/// Commits the composed sentence (`Space` / `Enter`), appending it to the pending commit text.
-/// Returns the number of bytes appended (0 when there was no composition).
+/// Commits `Space`: the composed sentence in SmartCantonese, the first candidate in 混.
+/// Returns the number of bytes appended (0 when there was nothing to commit).
 #[no_mangle]
 pub extern "C" fn kk_commit_composed() -> usize {
     let mut state = STATE.lock().unwrap();
+    ensure_choices(&mut state);
+    let mode = state.mode;
+    let english = state.english;
     let State {
         engine,
         composer,
+        blended,
         choices,
         choices_stale,
         pending_commit,
         ..
     } = &mut *state;
-    let committed = match (engine.as_ref(), composer.as_mut()) {
-        (Some(engine), Some(composer)) => engine.commit_composed(composer),
-        _ => String::new(),
+    let Some(engine) = engine.as_ref() else {
+        return 0;
+    };
+    let committed = match mode {
+        Mode::Smart => match composer.as_mut() {
+            Some(composer) => engine.commit_composed(composer),
+            None => String::new(),
+        },
+        Mode::Blended => match blended.as_mut() {
+            Some(blended) if !choices.is_empty() => engine
+                .blended_select(blended, 0, english)
+                .unwrap_or_default(),
+            Some(blended) => engine.blended_commit_raw(blended),
+            None => String::new(),
+        },
     };
     let len = committed.len();
     if len > 0 {
@@ -366,20 +575,26 @@ pub extern "C" fn kk_commit_composed() -> usize {
     len
 }
 
-/// Commits the raw typed romanisation (`Shift` + `Enter`). Returns the appended byte count.
+/// Commits the raw typed text (`Enter` in 混, `Shift` + `Enter` in SmartCantonese). Returns the
+/// appended byte count.
 #[no_mangle]
 pub extern "C" fn kk_commit_raw() -> usize {
     let mut state = STATE.lock().unwrap();
     let State {
         engine,
         composer,
+        blended,
         choices,
         choices_stale,
         pending_commit,
         ..
     } = &mut *state;
-    let committed = match (engine.as_ref(), composer.as_mut()) {
-        (Some(engine), Some(composer)) => engine.commit_raw(composer),
+    let Some(engine) = engine.as_ref() else {
+        return 0;
+    };
+    let committed = match (composer.as_mut(), blended.as_mut()) {
+        (Some(composer), _) => engine.commit_raw(composer),
+        (_, Some(blended)) => engine.blended_commit_raw(blended),
         _ => String::new(),
     };
     let len = committed.len();
@@ -402,48 +617,79 @@ fn copy_out(text: &str, ptr: *mut u8, cap: usize) -> usize {
     bytes.len()
 }
 
-fn with_composer<F: FnOnce(&Engine, &SmartCantoneseComposer) -> R, R>(fallback: R, f: F) -> R {
-    let state = STATE.lock().unwrap();
-    match (state.engine.as_ref(), state.composer.as_ref()) {
-        (Some(engine), Some(composer)) => f(engine, composer),
-        _ => fallback,
+/// The blended composer's typed keys, or the SmartCantonese raw romanisation.
+fn raw_text(state: &State) -> String {
+    if let Some(composer) = state.composer.as_ref() {
+        composer.raw_ascii_text()
+    } else if let Some(blended) = state.blended.as_ref() {
+        blended.keys().to_string()
+    } else {
+        String::new()
     }
 }
 
 #[no_mangle]
 pub extern "C" fn kk_text_len() -> usize {
-    with_composer(0, |_, c| c.full_text().len())
+    if let Some(composer) = STATE.lock().unwrap().composer.as_ref() {
+        composer.full_text().len()
+    } else {
+        0
+    }
 }
 
 #[no_mangle]
 pub extern "C" fn kk_text(ptr: *mut u8, cap: usize) -> usize {
-    with_composer(0, |_, c| copy_out(&c.full_text(), ptr, cap))
+    let text = STATE
+        .lock()
+        .unwrap()
+        .composer
+        .as_ref()
+        .map(|composer| composer.full_text())
+        .unwrap_or_default();
+    copy_out(&text, ptr, cap)
 }
 
 #[no_mangle]
 pub extern "C" fn kk_preedit_len() -> usize {
-    with_composer(0, |_, c| c.formatted_preedit().len())
+    let state = STATE.lock().unwrap();
+    if let Some(composer) = state.composer.as_ref() {
+        composer.formatted_preedit().len()
+    } else {
+        raw_text(&state).len()
+    }
 }
 
 #[no_mangle]
 pub extern "C" fn kk_preedit(ptr: *mut u8, cap: usize) -> usize {
-    with_composer(0, |_, c| copy_out(&c.formatted_preedit(), ptr, cap))
+    let state = STATE.lock().unwrap();
+    let text = if let Some(composer) = state.composer.as_ref() {
+        composer.formatted_preedit()
+    } else {
+        raw_text(&state)
+    };
+    copy_out(&text, ptr, cap)
 }
 
-/// The raw romanisation the user has typed, so the host can mirror it in the composition field.
+/// The raw keys the user has typed, so the host can mirror them in the composition field.
 #[no_mangle]
 pub extern "C" fn kk_raw_len() -> usize {
-    with_composer(0, |_, c| c.raw_ascii_text().len())
+    raw_text(&STATE.lock().unwrap()).len()
 }
 
 #[no_mangle]
 pub extern "C" fn kk_raw(ptr: *mut u8, cap: usize) -> usize {
-    with_composer(0, |_, c| copy_out(&c.raw_ascii_text(), ptr, cap))
+    let text = raw_text(&STATE.lock().unwrap());
+    copy_out(&text, ptr, cap)
 }
 
 #[no_mangle]
 pub extern "C" fn kk_incomplete() -> i32 {
-    with_composer(0, |_, c| if c.has_incomplete_tail() { 1 } else { 0 })
+    let state = STATE.lock().unwrap();
+    state
+        .composer
+        .as_ref()
+        .map(|composer| if composer.has_incomplete_tail() { 1 } else { 0 })
+        .unwrap_or(0)
 }
 
 /// Number of bytes needed for [`kk_candidates`]; candidates are joined with `\n`.
@@ -454,7 +700,7 @@ pub extern "C" fn kk_candidates_len() -> usize {
     let joined = state
         .choices
         .iter()
-        .map(|c| c.text.as_str())
+        .map(choice_text)
         .collect::<Vec<_>>()
         .join("\n");
     joined.len()
@@ -467,7 +713,41 @@ pub extern "C" fn kk_candidates(ptr: *mut u8, cap: usize) -> usize {
     let joined = state
         .choices
         .iter()
-        .map(|c| c.text.as_str())
+        .map(choice_text)
+        .collect::<Vec<_>>()
+        .join("\n");
+    copy_out(&joined, ptr, cap)
+}
+
+/// Candidate annotations, joined with `\n`. Empty entries are kept so the host can zip them with
+/// [`kk_candidates`].
+#[no_mangle]
+pub extern "C" fn kk_candidate_annotations_len() -> usize {
+    let mut state = STATE.lock().unwrap();
+    ensure_choices(&mut state);
+    let joined = state
+        .choices
+        .iter()
+        .map(|choice| match choice {
+            Choice::Cantonese(_) => "",
+            Choice::Direct { annotation, .. } => annotation.as_str(),
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    joined.len()
+}
+
+#[no_mangle]
+pub extern "C" fn kk_candidate_annotations(ptr: *mut u8, cap: usize) -> usize {
+    let mut state = STATE.lock().unwrap();
+    ensure_choices(&mut state);
+    let joined = state
+        .choices
+        .iter()
+        .map(|choice| match choice {
+            Choice::Cantonese(_) => "",
+            Choice::Direct { annotation, .. } => annotation.as_str(),
+        })
         .collect::<Vec<_>>()
         .join("\n");
     copy_out(&joined, ptr, cap)
@@ -490,29 +770,33 @@ pub extern "C" fn kk_commit_clear() {
     STATE.lock().unwrap().pending_commit.clear();
 }
 
-/// JSON metadata: `{"version":..,"unigram_count":..,"bigram_count":..}`.
-fn info_json(engine: &Engine) -> String {
+/// JSON metadata: lexicon counts plus the live mode, English switch and Cangjie availability.
+fn info_json(state: &State) -> String {
+    let Some(engine) = state.engine.as_ref() else {
+        return String::new();
+    };
     format!(
-        "{{\"version\":\"{}\",\"unigram_count\":{},\"bigram_count\":{}}}",
+        "{{\"version\":\"{}\",\"unigram_count\":{},\"bigram_count\":{},\"mode\":\"{}\",\"english\":{},\"cangjie\":{}}}",
         crate::api::json_escape(engine.version()),
         engine.unigram_count(),
-        engine.bigram_count()
+        engine.bigram_count(),
+        if state.mode == Mode::Blended { "blended" } else { "smart" },
+        state.english,
+        engine.has_cangjie_tables()
     )
 }
 
 #[no_mangle]
 pub extern "C" fn kk_info_len() -> usize {
     let state = STATE.lock().unwrap();
-    state.engine.as_ref().map(|e| info_json(e).len()).unwrap_or(0)
+    info_json(&state).len()
 }
 
 #[no_mangle]
 pub extern "C" fn kk_info(ptr: *mut u8, cap: usize) -> usize {
     let state = STATE.lock().unwrap();
-    match state.engine.as_ref() {
-        Some(engine) => copy_out(&info_json(engine), ptr, cap),
-        None => 0,
-    }
+    let text = info_json(&state);
+    copy_out(&text, ptr, cap)
 }
 
 /// Copies the last error message. Returns its total byte length.

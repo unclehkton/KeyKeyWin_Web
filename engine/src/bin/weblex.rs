@@ -26,9 +26,15 @@ const SECTION_COUNT: usize = 11;
 const DIR_ENTRY_SIZE: usize = 16;
 const DIR_END: usize = HEADER_SIZE + SECTION_COUNT * DIR_ENTRY_SIZE;
 
-/// Namespaces the SmartCantonese decoder reads. `@C:` is the core word/unigram namespace; the other
-/// four are the tone, reverse-lookup, phrase-tone and onset-anchor indexes.
-const CANTONESE_PREFIXES: [&str; 5] = ["@C:", "@CT:", "@CR:", "@CP:", "@CI:"];
+/// Namespaces the web build reads. `@C:` is the core word/unigram namespace; the other four are
+/// the tone, reverse-lookup, phrase-tone and onset-anchor indexes. `@E:` is the upstream
+/// English-to-Cantonese translation namespace used by the opt-in 英譯 layer.
+const WEB_PREFIXES: [&str; 6] = ["@C:", "@CT:", "@CR:", "@CP:", "@CI:", "@E:"];
+
+/// Cangjie tables the 混 (BlendedMixed) mode needs. The desktop release carries them inside the
+/// KLM aux blob; the web build ships them as a lazily loaded sidecar so plain SmartCantonese does
+/// not pay for them on first load.
+const CANGJIE_CIN_IDS: [&str; 2] = ["Generic-cj-cin", "Generic-cj5-hk-cin"];
 
 const SEC_STRING_ARENA: usize = 0;
 const SEC_UNIGRAM_GROUPS: usize = 1;
@@ -37,8 +43,8 @@ const SEC_BIGRAM_ENTRIES: usize = 3;
 
 const EXPECTED_ELEM: [usize; SECTION_COUNT] = [1, 16, 16, 24, 12, 8, 12, 8, 12, 16, 1];
 
-fn is_cantonese(qstring: &str) -> bool {
-    CANTONESE_PREFIXES
+fn is_web(qstring: &str) -> bool {
+    WEB_PREFIXES
         .iter()
         .any(|prefix| qstring.starts_with(prefix))
 }
@@ -88,7 +94,9 @@ impl<'a> Klm<'a> {
         }
         let section_count = u32_at(data, 12) as usize;
         if section_count != SECTION_COUNT {
-            return Err(format!("{label}: section count {section_count} != {SECTION_COUNT}"));
+            return Err(format!(
+                "{label}: section count {section_count} != {SECTION_COUNT}"
+            ));
         }
         let total_bytes = u64_at(data, 16) as usize;
         if total_bytes != data.len() {
@@ -119,7 +127,9 @@ impl<'a> Klm<'a> {
             let records = u32_at(data, dir + 8) as usize;
             let stride = u32_at(data, dir + 12) as usize;
             if stride != *elem {
-                return Err(format!("{label}: section {index} stride {stride} != {elem}"));
+                return Err(format!(
+                    "{label}: section {index} stride {stride} != {elem}"
+                ));
             }
             if records * elem != bytes {
                 return Err(format!("{label}: section {index} records*elem != bytes"));
@@ -169,8 +179,8 @@ impl<'a> Klm<'a> {
             .map_err(|_| "string is not UTF-8".to_string())
     }
 
-    /// Unigram groups whose qstring is in a Cantonese namespace, in file order.
-    fn cantonese_unigrams(&self) -> Result<Vec<(String, Vec<(String, u32, u32)>)>, String> {
+    /// Unigram groups whose qstring is in a web namespace, in file order.
+    fn web_unigrams(&self) -> Result<Vec<(String, Vec<(String, u32, u32)>)>, String> {
         let groups = self.sections[SEC_UNIGRAM_GROUPS];
         let entries = self.sections[SEC_UNIGRAM_ENTRIES];
         let mut out = Vec::new();
@@ -182,11 +192,13 @@ impl<'a> Klm<'a> {
             let count = u16_at(self.data, row + 6) as usize;
             let first = u32_at(self.data, row + 8) as usize;
             if first != expected {
-                return Err(format!("unigram groups out of entry order at group {index}"));
+                return Err(format!(
+                    "unigram groups out of entry order at group {index}"
+                ));
             }
             expected += count;
             let qstring = self.str_at(q_off, q_len)?;
-            if !is_cantonese(&qstring) {
+            if !is_web(&qstring) {
                 continue;
             }
             let mut values = Vec::with_capacity(count);
@@ -209,8 +221,8 @@ impl<'a> Klm<'a> {
         Ok(out)
     }
 
-    /// Bigrams whose current qstring is in a Cantonese namespace, in file order.
-    fn cantonese_bigrams(&self) -> Result<Vec<(String, String, String, u32)>, String> {
+    /// Bigrams whose current qstring is in a web namespace, in file order.
+    fn web_bigrams(&self) -> Result<Vec<(String, String, String, u32)>, String> {
         let s = self.sections[SEC_BIGRAM_ENTRIES];
         let mut out = Vec::new();
         for index in 0..s.records {
@@ -223,7 +235,7 @@ impl<'a> Klm<'a> {
             let c_len = u16_at(self.data, row + 16) as usize;
             let prob = u32_at(self.data, row + 20);
             let curr_q = self.str_at(q_off, q_len)?;
-            if !is_cantonese(&curr_q) {
+            if !is_web(&curr_q) {
                 continue;
             }
             out.push((
@@ -239,11 +251,14 @@ impl<'a> Klm<'a> {
 
 /// Pulls the `Generic-NewYale-cin` single-character table out of the original KLM's aux blob so the
 /// NewYale scheme keeps its desktop candidate list.
-fn newyale_cin(original: &[u8]) -> Result<keykey_smartcantonese_web::cin::CinTable, String> {
+fn system_cin(
+    original: &[u8],
+    id: &str,
+) -> Result<keykey_smartcantonese_web::cin::CinTable, String> {
     let store = LexiconStore::from_owned_bytes(original.to_vec())?;
     let table = store
-        .system_cin("Generic-NewYale-cin")
-        .ok_or_else(|| "source has no Generic-NewYale-cin table".to_string())?;
+        .system_cin(id)
+        .ok_or_else(|| format!("source has no {id} table"))?;
     Ok((*table).clone())
 }
 
@@ -257,6 +272,9 @@ fn main() {
     let mut out_path = None;
     let mut version = String::from("keykeyweb-phase2");
     let mut with_newyale_cin = false;
+    let mut with_cangjie_cins = false;
+    let mut cins_only = false;
+    let mut english_json = None;
     let mut verify = false;
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -265,61 +283,126 @@ fn main() {
             "--out" => out_path = args.next(),
             "--version" => version = args.next().unwrap_or(version),
             "--with-newyale-cin" => with_newyale_cin = true,
+            "--with-cangjie-cins" => with_cangjie_cins = true,
+            "--cins-only" => cins_only = true,
+            "--english-json" => english_json = args.next(),
             "--verify" => verify = true,
             other => fail(&format!("unknown argument: {other}")),
         }
     }
     let (Some(klm_path), Some(out_path)) = (klm_path, out_path) else {
-        fail("usage: weblex --klm <in.klm> --out <out.klm> [--version <string>] [--with-newyale-cin] [--verify]");
+        fail("usage: weblex --klm <in.klm> --out <out.klm> [--version <string>] [--with-newyale-cin] [--with-cangjie-cins] [--cins-only] [--english-json <path>] [--verify]");
     };
 
-    let original = fs::read(&klm_path)
-        .unwrap_or_else(|e| fail(&format!("cannot read {klm_path}: {e}")));
+    let original =
+        fs::read(&klm_path).unwrap_or_else(|e| fail(&format!("cannot read {klm_path}: {e}")));
     let parsed = Klm::parse(&original, &klm_path).unwrap_or_else(|e| fail(&e));
 
-    let unigrams = parsed
-        .cantonese_unigrams()
-        .unwrap_or_else(|e| fail(&format!("{klm_path}: {e}")));
-    let mut build_unigrams: BTreeMap<String, Vec<(String, f32, f32)>> = BTreeMap::new();
-    let mut unigram_entries = 0usize;
-    for (qstring, values) in &unigrams {
-        unigram_entries += values.len();
-        build_unigrams.insert(
-            qstring.clone(),
-            values
-                .iter()
-                .map(|(value, prob, backoff)| {
-                    (value.clone(), f32::from_bits(*prob), f32::from_bits(*backoff))
-                })
-                .collect(),
-        );
-    }
-    let bigrams = parsed
-        .cantonese_bigrams()
-        .unwrap_or_else(|e| fail(&format!("{klm_path}: {e}")));
-    let build_bigrams: Vec<(String, String, String, f32)> = bigrams
-        .iter()
-        .map(|(prev, curr_q, curr_v, prob)| {
-            (
-                prev.clone(),
-                curr_q.clone(),
-                curr_v.clone(),
-                f32::from_bits(*prob),
-            )
-        })
-        .collect();
+    let (unigrams, build_unigrams, unigram_entries, bigrams, build_bigrams) = if cins_only {
+        (Vec::new(), BTreeMap::new(), 0usize, Vec::new(), Vec::new())
+    } else {
+        let unigrams = parsed
+            .web_unigrams()
+            .unwrap_or_else(|e| fail(&format!("{klm_path}: {e}")));
+        let mut build_unigrams: BTreeMap<String, Vec<(String, f32, f32)>> = BTreeMap::new();
+        let mut unigram_entries = 0usize;
+        for (qstring, values) in &unigrams {
+            unigram_entries += values.len();
+            build_unigrams.insert(
+                qstring.clone(),
+                values
+                    .iter()
+                    .map(|(value, prob, backoff)| {
+                        (
+                            value.clone(),
+                            f32::from_bits(*prob),
+                            f32::from_bits(*backoff),
+                        )
+                    })
+                    .collect(),
+            );
+        }
+        let bigrams = parsed
+            .web_bigrams()
+            .unwrap_or_else(|e| fail(&format!("{klm_path}: {e}")));
+        let build_bigrams: Vec<(String, String, String, f32)> = bigrams
+            .iter()
+            .map(|(prev, curr_q, curr_v, prob)| {
+                (
+                    prev.clone(),
+                    curr_q.clone(),
+                    curr_v.clone(),
+                    f32::from_bits(*prob),
+                )
+            })
+            .collect();
+        (
+            unigrams,
+            build_unigrams,
+            unigram_entries,
+            bigrams,
+            build_bigrams,
+        )
+    };
 
-    let system_cins = if with_newyale_cin {
-        let table = newyale_cin(&original).unwrap_or_else(|e| fail(&format!("{klm_path}: {e}")));
+    let mut system_cins = Vec::new();
+    if with_newyale_cin {
+        let table = system_cin(&original, "Generic-NewYale-cin")
+            .unwrap_or_else(|e| fail(&format!("{klm_path}: {e}")));
         eprintln!(
             "keeping Generic-NewYale-cin: {} keys, {} entries",
             table.entries.len(),
             table.entries.values().map(|v| v.len()).sum::<usize>()
         );
-        vec![table]
-    } else {
-        Vec::new()
-    };
+        system_cins.push(table);
+    }
+    if with_cangjie_cins {
+        for id in CANGJIE_CIN_IDS {
+            let table =
+                system_cin(&original, id).unwrap_or_else(|e| fail(&format!("{klm_path}: {e}")));
+            eprintln!(
+                "keeping {id}: {} keys, {} entries",
+                table.entries.len(),
+                table.entries.values().map(|v| v.len()).sum::<usize>()
+            );
+            system_cins.push(table);
+        }
+    }
+
+    if let Some(path) = english_json {
+        let unigrams = parsed
+            .web_unigrams()
+            .unwrap_or_else(|e| fail(&format!("{klm_path}: {e}")));
+        let mut body = String::new();
+        let mut words = 0usize;
+        for (qstring, values) in &unigrams {
+            let Some(word) = qstring.strip_prefix("@E:") else {
+                continue;
+            };
+            if word.is_empty() || values.is_empty() {
+                continue;
+            }
+            if words > 0 {
+                body.push(',');
+            }
+            words += 1;
+            body.push('"');
+            body.push_str(&keykey_smartcantonese_web::api::json_escape(word));
+            body.push_str("\":[");
+            for (index, (value, _, _)) in values.iter().enumerate() {
+                if index > 0 {
+                    body.push(',');
+                }
+                body.push('"');
+                body.push_str(&keykey_smartcantonese_web::api::json_escape(value));
+                body.push('"');
+            }
+            body.push(']');
+        }
+        let json = format!("{{\"words\":{words},\"map\":{{{body}}}}}\n");
+        fs::write(&path, json).unwrap_or_else(|e| fail(&format!("cannot write {path}: {e}")));
+        eprintln!("wrote {path}: {words} English words");
+    }
 
     let input = KlmBuildInput {
         version: version.clone(),
@@ -350,9 +433,28 @@ fn main() {
     if verify {
         let rebuilt = fs::read(&out_path).unwrap_or_else(|e| fail(&format!("cannot re-read: {e}")));
         let rebuilt = Klm::parse(&rebuilt, &out_path).unwrap_or_else(|e| fail(&e));
-        match verify_subset(&parsed, &rebuilt) {
-            Ok(summary) => eprintln!("verify: {summary}"),
-            Err(message) => fail(&format!("verify failed: {message}")),
+        if cins_only {
+            let store = LexiconStore::from_owned_bytes(original.clone())
+                .unwrap_or_else(|e| fail(&format!("cannot read source: {e}")));
+            let rebuilt_store = LexiconStore::from_owned_bytes(rebuilt.data.to_vec())
+                .unwrap_or_else(|e| fail(&format!("cannot read rebuilt: {e}")));
+            for id in CANGJIE_CIN_IDS {
+                let Some(alive) = store.system_cin(id) else {
+                    fail(&format!("source lost {id}"));
+                };
+                let Some(copy) = rebuilt_store.system_cin(id) else {
+                    fail(&format!("rebuilt lost {id}"));
+                };
+                if alive.entries != copy.entries || alive.keynames != copy.keynames {
+                    fail(&format!("{id} changed during rebuild"));
+                }
+            }
+            eprintln!("verify: CANGJIE SIDECAR intact");
+        } else {
+            match verify_subset(&parsed, &rebuilt) {
+                Ok(summary) => eprintln!("verify: {summary}"),
+                Err(message) => fail(&format!("verify failed: {message}")),
+            }
         }
     }
 }
@@ -360,10 +462,10 @@ fn main() {
 /// Proves the rebuilt lexicon is a loss-free subset of the original for the Cantonese namespaces.
 fn verify_subset(original: &Klm<'_>, rebuilt: &Klm<'_>) -> Result<String, String> {
     let orig_uni = original
-        .cantonese_unigrams()
+        .web_unigrams()
         .map_err(|e| format!("original unigrams: {e}"))?;
     let new_uni = rebuilt
-        .cantonese_unigrams()
+        .web_unigrams()
         .map_err(|e| format!("rebuilt unigrams: {e}"))?;
     if orig_uni.len() != new_uni.len() {
         return Err(format!(
@@ -393,10 +495,10 @@ fn verify_subset(original: &Klm<'_>, rebuilt: &Klm<'_>) -> Result<String, String
     }
 
     let mut orig_bi = original
-        .cantonese_bigrams()
+        .web_bigrams()
         .map_err(|e| format!("original bigrams: {e}"))?;
     let mut new_bi = rebuilt
-        .cantonese_bigrams()
+        .web_bigrams()
         .map_err(|e| format!("rebuilt bigrams: {e}"))?;
     orig_bi.sort();
     new_bi.sort();

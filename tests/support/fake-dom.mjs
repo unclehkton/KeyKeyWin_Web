@@ -211,7 +211,7 @@ export function createHarness() {
   };
 
   const modes = element('modes');
-  for (const [mode, label] of [['smart', '智慧粵語'], ['newyale', '新耶魯'], ['relaxhk', '鬆馳耶魯']]) {
+  for (const [mode, label] of [['smart', '智慧粵語'], ['blended', '混'], ['newyale', '新耶魯'], ['relaxhk', '鬆馳耶魯']]) {
     const button = document.createElement('button');
     button.dataset.mode = mode;
     button.textContent = label;
@@ -225,6 +225,9 @@ export function createHarness() {
   abbrevLabel.hidden = true;
   const abbrev = element('abbrev', 'input');
   abbrev.checked = true;
+  const englishLabel = element('english-label', 'label');
+  const english = element('english', 'input');
+  english.checked = false;
   const loading = element('loading', 'span');
   const smartRetry = element('smart-retry', 'button');
   smartRetry.hidden = true;
@@ -286,7 +289,7 @@ export function createHarness() {
   const harness = {
     document,
     window,
-    elements: { editor, code, candidates, modes, scheme, schemeLabel, abbrev, abbrevLabel, loading, smartRetry, composed, page, previous, next, status, codeComposition: composition, copy, clear, feedback, importCin, importStatus, count },
+    elements: { editor, code, candidates, modes, scheme, schemeLabel, abbrev, abbrevLabel, english, englishLabel, loading, smartRetry, composed, page, previous, next, status, codeComposition: composition, copy, clear, feedback, importCin, importStatus, count },
     worker: null,
     async load() {
       globalThis.document = document;
@@ -322,6 +325,9 @@ export function createHarness() {
           preedit: '',
           incomplete: false,
           candidates: [],
+          annotations: [],
+          mode: 'smart',
+          english: false,
           commit: '',
           ...overrides,
         },

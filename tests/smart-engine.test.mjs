@@ -14,6 +14,8 @@ import { loadEngine, SCHEMES } from '../scripts/smart-wasm.mjs';
 
 const WASM = new URL('../public/data/smartcantonese.wasm', import.meta.url);
 const LEXICON = new URL('../public/data/smartcantonese.lex', import.meta.url);
+const ENGLISH = new URL('../public/data/english.json', import.meta.url);
+const CANGJIE = new URL('../public/data/blended-cangjie.lex', import.meta.url);
 const MANIFEST = new URL('../public/data/smartcantonese-manifest.json', import.meta.url);
 const REFERENCE = new URL('./fixtures/smart-reference.jsonl', import.meta.url);
 
@@ -29,23 +31,30 @@ const type = text => [...text].map(ch => ch.codePointAt(0));
 test('the shipped artifacts match the manifest and load the whole Cantonese core', async () => {
   const lexiconBytes = await readFile(LEXICON);
   const wasmBytes = await readFile(WASM);
+  const englishBytes = await readFile(ENGLISH);
+  const cangjieBytes = await readFile(CANGJIE);
   assert.equal(sha256(lexiconBytes), manifest.lexicon.compressed_sha256);
   assert.equal(sha256(wasmBytes), manifest.wasm.sha256);
+  assert.equal(sha256(englishBytes), manifest.english.sha256);
+  assert.equal(sha256(cangjieBytes), manifest.cangjie.compressed_sha256);
   assert.equal(lexiconBytes.length, manifest.lexicon.compressed_bytes);
   assert.equal(wasmBytes.length, manifest.wasm.bytes);
+  assert.equal(englishBytes.length, manifest.english.bytes);
+  assert.equal(cangjieBytes.length, manifest.cangjie.compressed_bytes);
 
   const { info, loadMicros } = await loadEngine({ wasm: WASM, lexicon: LEXICON });
   // The full Cantonese core: no pruning and no quantisation.
-  assert.equal(info.unigram_count, 462015);
+  assert.equal(info.unigram_count, 466533);
   assert.equal(info.bigram_count, 11106);
   assert.equal(info.unigram_count, manifest.unigram_entries);
   assert.equal(info.bigram_count, manifest.bigram_entries);
-  assert.match(info.version, /^1\.0\.34-win11-2026/);
+  assert.match(info.version, /^1\.0\.38-win11-2026/);
   assert.ok(loadMicros > 0);
 
-  // The first load is one lexicon plus one module, and stays far under the product budget.
+  // The first load is one lexicon plus one module, and stays far under the 25 MiB site budget.
+  // The Cangjie sidecar is not part of it: 混 fetches that file only when it is chosen.
   const transport = lexiconBytes.length + wasmBytes.length;
-  assert.ok(transport < 6 * 1024 * 1024, `${transport} bytes is over the 6 MiB first-load target`);
+  assert.ok(transport < 7 * 1024 * 1024, `${transport} bytes is over the 7 MiB first-load target`);
 });
 
 test('the shipped wasm reproduces the desktop reference on every fixture query', async () => {

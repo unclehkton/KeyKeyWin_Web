@@ -47,13 +47,10 @@ fn main() {
                 }))
             }
             "--candidate-limit" => {
-                candidate_limit = args
-                    .next()
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or_else(|| {
-                        eprintln!("--candidate-limit needs a number");
-                        process::exit(2);
-                    })
+                candidate_limit = args.next().and_then(|v| v.parse().ok()).unwrap_or_else(|| {
+                    eprintln!("--candidate-limit needs a number");
+                    process::exit(2);
+                })
             }
             "--repeat" => {
                 repeat = args

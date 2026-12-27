@@ -16,11 +16,11 @@ test('the page offers SmartCantonese first, with its own scheme picker and previ
   const app = await read('app.js');
   const smart = await read('smart.js');
 
-  // SmartCantonese is the default mode and keeps the two table modes beside it.
+  // SmartCantonese is the default mode; 混 sits beside the two table modes.
   assert.deepEqual([...html.matchAll(/data-mode="([^"]+)"/g)].map(match => match[1]),
-    ['smart', 'newyale', 'relaxhk']);
+    ['smart', 'blended', 'newyale', 'relaxhk']);
   assert.match(html, /data-mode="smart" aria-pressed="true"/);
-  assert.match(app, /const modes = \[\n  \['smart', '智慧粵語'\], \['newyale', '新耶魯'\], \['relaxhk', '鬆馳耶魯'\],\n\];/);
+  assert.match(app, /const modes = \[\n  \['smart', '智慧粵語'\], \['blended', '混'\], \['newyale', '新耶魯'\], \['relaxhk', '鬆馳耶魯'\],\n\];/);
 
   // A five-scheme picker, hidden until the smart mode is chosen.
   assert.match(html, /id="scheme-label"[^>]*hidden/);
@@ -28,7 +28,7 @@ test('the page offers SmartCantonese first, with its own scheme picker and previ
   assert.match(smart, /export const SMART_SCHEMES = \[[\s\S]*'jyutping', '粵拼'[\s\S]*\];/);
   assert.match(app, /schemeSelect\.replaceChildren\(\.\.\.SMART_SCHEMES\.map/);
   assert.match(app, /schemeSelect\.addEventListener\('change', event => \{[\s\S]*?smart\.setScheme\(event\.target\.value\);[\s\S]*?consumeCodeField\(\);/);
-  assert.match(app, /\$\('scheme-label'\)\.hidden = !\(id === 'smart' && smart\.supported\)/);
+  assert.match(app, /\$\('scheme-label'\)\.hidden = !\(engine && smart\.supported\)/);
 
   // The live sentence preview belongs to the same sticky block as the code field.
   assert.match(html, /id="composed" class="composed" hidden/);
@@ -37,12 +37,12 @@ test('the page offers SmartCantonese first, with its own scheme picker and previ
   // The experimental initial abbreviations have their own switch, on by default.
   assert.match(html, /id="abbrev-label"[^>]*hidden/);
   assert.match(html, /<input id="abbrev" type="checkbox" checked>/);
-  assert.match(app, /\$\('abbrev-label'\)\.hidden = !\(id === 'smart' && smart\.supported\)/);
+  assert.match(app, /\$\('abbrev-label'\)\.hidden = !\(engine && smart\.supported\)/);
   assert.match(app, /abbrevToggle\.checked = smart\.abbreviations/);
   assert.match(app, /abbrevToggle\.addEventListener\('change', \(\) => \{\s*smart\.setAbbreviations\(abbrevToggle\.checked\);/);
 
   // Every engine operation the UI needs is reachable.
-  for (const call of ['smart.feed(', 'smart.backspace(', 'smart.clear(', 'smart.select(', 'smart.commit(', 'smart.setScheme(', 'smart.setAbbreviations('])
+  for (const call of ['smart.feed(', 'smart.backspace(', 'smart.clear(', 'smart.select(', 'smart.commit(', 'smart.setScheme(', 'smart.setAbbreviations(', 'smart.setMode(', 'smart.setEnglish('])
     assert.ok(app.includes(call), `app.js never calls ${call}`);
 
   // The import is what keeps the worker and the client in step.
@@ -60,14 +60,14 @@ test('the worker downloads the lexicon once, atomically, and never per keystroke
   assert.match(worker, /const LEXICON_URL = '\.\/data\/smartcantonese\.lex';/);
 
   // The loader's one request helper fetches exactly the two artifacts; no keystroke path fetches.
-  assert.equal((worker.match(/fetch\(/g) ?? []).length, 1, 'both files go through one fetch helper');
+  assert.equal((worker.match(/fetch\(/g) ?? []).length, 1, 'every artifact goes through one fetch helper');
   const loader = worker.slice(0, worker.indexOf('self.onmessage'));
   assert.equal((worker.slice(worker.indexOf('self.onmessage')).match(/fetch\(/g) ?? []).length, 0,
     'no keystroke path may issue a network request');
   // One shared abort signal covers both requests: a failed response rejects at once and the catch
   // aborts the sibling, so a hanging request cannot hold the page past the other's failure.
   assert.match(loader, /Promise\.all\(\[\s*request\(WASM_URL, 'wasm '\),\s*request\(LEXICON_URL, '詞庫'\),\s*\]\)/);
-  assert.match(loader, /const response = await fetch\(url, \{ signal: controller\.signal \}\)/);
+  assert.match(loader, /const response = await fetch\(url, \{ signal \}\)/);
   assert.match(loader, /if \(!response\.ok\) throw new Error/);
   assert.match(loader, /new AbortController\(\)/);
   assert.match(worker, /const LOAD_TIMEOUT_MS = 30_000;/);
@@ -132,7 +132,7 @@ test('the smart empty states stay honest about loading, failure and no match', (
 test('the smart failure line never doubles the reason\'s own full stop', () => {
   // The client's timeout message is a complete sentence already.
   const timedOut = smartFailureStatus('載入逾時（45 秒）。');
-  assert.equal(timedOut, '智慧粵語載入失敗：載入逾時（45 秒）。可㩒「重試」再試，或改用新耶魯／鬆馳耶魯。');
+  assert.equal(timedOut, '智慧粵語／混載入失敗：載入逾時（45 秒）。可㩒「重試」再試，或改用新耶魯／鬆馳耶魯。');
   assert.doesNotMatch(timedOut, /。。/);
   // A reason without its own stop gets one before the advice.
   assert.match(smartFailureStatus('詞庫載入失敗'), /失敗：詞庫載入失敗。可㩒/);
@@ -151,7 +151,10 @@ test('the shipped smart artifacts are present, single-file and inside the budget
   for (const [name, size] of [['lexicon', lexicon.length], ['wasm', wasm.length]])
     assert.ok(size < 25 * 1024 * 1024, `${name} exceeds the 25 MiB per-file limit`);
   assert.ok(lexicon.length < 6 * 1024 * 1024, 'the lexicon download must stay in the low single-digit MB');
-  assert.equal(manifest.source.sha256, 'b4212bce89c4ff8588870175554b82fba9c73136aeffdf6a9eeabd6772e4ca99');
-  assert.equal(manifest.unigram_entries, 462015);
+  assert.equal(manifest.source.sha256, 'bfa68b2fd5392af780c60e82c3dddc71a4b6a5f06a6d4d1090cedfc663e8d318');
+  assert.equal(manifest.version, '1.0.38-win11-2026-keykeyweb');
+  assert.equal(manifest.unigram_entries, 466533);
   assert.equal(manifest.bigram_entries, 11106);
+  assert.equal(manifest.english.words, 2004);
+  assert.deepEqual(manifest.cangjie.tables.map(table => table.id), ['Generic-cj-cin', 'Generic-cj5-hk-cin']);
 });

@@ -90,3 +90,23 @@ pub fn klm_file_cache_identity(_path: &Path) -> Option<(u32, u64, u64, u64, u64)
 pub fn decode_cp950_strict(_bytes: &[u8]) -> Option<String> {
     None
 }
+
+/// Approximates upstream `is_cp950_encodable` for the HKSCS filter: ASCII, common Han and Big5's
+/// Ext-A planes are treated as encodable. `hkscs.rs` adds the HKSCS supplement on top, and rare
+/// Ext-B/C/D glyphs (the ones the BIG5-HKSCS candidate filter exists to hide) are rejected.
+pub fn is_cp950_encodable(text: &str) -> bool {
+    let mut chars = text.chars();
+    let Some(ch) = chars.next() else {
+        return false;
+    };
+    if chars.next().is_some() {
+        return false;
+    }
+    if ch.is_ascii() {
+        return true;
+    }
+    let cp = ch as u32;
+    (0x3400..=0x4DBF).contains(&cp)
+        || (0x4E00..=0x9FFF).contains(&cp)
+        || (0xF900..=0xFAFF).contains(&cp)
+}

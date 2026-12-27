@@ -34,6 +34,7 @@ export function createSmartClient(options = {}) {
   const onReady = typeof options.onReady === 'function' ? options.onReady : () => {};
   const onState = typeof options.onState === 'function' ? options.onState : () => {};
   const onError = typeof options.onError === 'function' ? options.onError : () => {};
+  const onModeReady = typeof options.onModeReady === 'function' ? options.onModeReady : () => {};
   const asError = cause => (cause instanceof Error ? cause : new Error(String(cause)));
   const initTimeoutMs = Number.isFinite(options.initTimeoutMs)
     ? options.initTimeoutMs
@@ -57,8 +58,11 @@ export function createSmartClient(options = {}) {
       error,
       scheme: DEFAULT_SCHEME,
       abbreviations: true,
-      setScheme() {}, setAbbreviations() {}, feed() {}, backspace() {}, clear() {}, forget() {},
-      select() {}, commit() {}, dispose() {}, fail() {},
+      mode: 'smart',
+      english: false,
+      modeReady: true,
+      setScheme() {}, setAbbreviations() {}, setMode() {}, setEnglish() {}, feed() {}, backspace() {},
+      clear() {}, forget() {}, select() {}, commit() {}, dispose() {}, fail() {},
     };
   }
 
@@ -67,6 +71,13 @@ export function createSmartClient(options = {}) {
   let disposed = false;
   let scheme = DEFAULT_SCHEME;
   let requested = DEFAULT_SCHEME;
+  // Which composer the Worker should hold: `smart` or `blended` (混). The 混 sidecar is lazy, so
+  // `modeReady` stays false until the Worker confirms it has the Cangjie tables.
+  let mode = 'smart';
+  let requestedMode = 'smart';
+  let modeReady = true;
+  let cangjieReady = false;
+  let english = false;
   // Experimental initial abbreviations (`@CI:`, e.g. `mgs`). The page defaults them on; the
   // engine's desktop default is off. Toggling only re-decodes, so it must not restart the epoch.
   let abbreviations = true;
@@ -114,14 +125,22 @@ export function createSmartClient(options = {}) {
     const message = event.data;
     if (message.type === 'status') onStatus(message.phase);
     else if (message.type === 'ready') {
-      // Reset the worker onto the scheme the user asked for before announcing readiness, so a
-      // keystroke that lands right after `onReady` meets a fresh composition.
+      // Reset the worker onto the scheme and mode the user asked for before announcing readiness,
+      // so a keystroke that lands right after `onReady` meets a fresh composition.
       clearInitTimer();
       ready = true;
       scheme = requested;
+      mode = requestedMode;
+      modeReady = mode === 'smart';
       epoch += 1;
-      post({ type: 'reset', scheme, abbreviations });
+      post({ type: 'reset', mode, scheme, abbreviations, english });
+      if (mode === 'blended' && !modeReady) onStatus('cangjie');
       onReady(message);
+    } else if (message.type === 'mode-ready') {
+      if (message.epoch !== epoch) return;
+      cangjieReady = true;
+      modeReady = mode === 'smart' || cangjieReady;
+      onModeReady({ mode: message.mode });
     } else if (message.type === 'state') {
       // An abandoned epoch is dropped whole, commits included: the clear or scheme change that
       // bumped the epoch cancelled them. Within the live epoch, state older than the latest
@@ -150,13 +169,33 @@ export function createSmartClient(options = {}) {
     get failed() { return failed; },
     get scheme() { return scheme; },
     get abbreviations() { return abbreviations; },
+    get mode() { return mode; },
+    get modeReady() { return ready && modeReady; },
+    get english() { return english; },
     setScheme(next) {
       if (!SMART_SCHEMES.some(([id]) => id === next)) return;
       requested = next;
       if (!ready) return; // The reset on `ready` picks the request up.
       scheme = next;
       epoch += 1; // Snapshots for the old scheme are stale now.
-      post({ type: 'reset', scheme: next, abbreviations });
+      post({ type: 'reset', mode, scheme: next, abbreviations, english });
+    },
+    // Switching to 混 may need the lazily fetched Cangjie sidecar. `modeReady` gates typing until
+    // the Worker sends its `mode-ready`, so a key cannot land on a half-built composer.
+    setMode(next) {
+      if (next !== 'smart' && next !== 'blended') return;
+      requestedMode = next;
+      if (!ready) return;
+      mode = next;
+      modeReady = mode === 'smart' || cangjieReady;
+      epoch += 1;
+      if (!modeReady) onStatus('cangjie');
+      post({ type: 'reset', mode, scheme, abbreviations, english });
+    },
+    setEnglish(next) {
+      english = Boolean(next);
+      if (!ready) return;
+      post({ type: 'english', enabled: english });
     },
     // No epoch change: the worker re-decodes the live composition, so in-flight snapshots still
     // belong to it. Before `ready`, the reset that follows readiness carries the setting.
@@ -166,8 +205,8 @@ export function createSmartClient(options = {}) {
       post({ type: 'abbreviations', enabled: abbreviations });
     },
     feed(char) {
-      if (typeof char !== 'string' || char.length === 0) return;
-      post({ type: 'key', cp: char.codePointAt(0) });
+      if (!modeReady || typeof char !== 'string' || char.length === 0) return null;
+      return post({ type: 'key', cp: char.codePointAt(0) });
     },
     backspace() { post({ type: 'backspace' }); },
     clear() {
@@ -184,12 +223,13 @@ export function createSmartClient(options = {}) {
     // the character the button showed. The worker uses `value` when its table has moved on, so a
     // click can never read an old position against a new list.
     select(index, version, value) {
+      if (!modeReady) return null;
       const message = { type: 'select', index };
       if (version !== undefined) message.version = version;
       if (typeof value === 'string') message.value = value;
       return post(message);
     },
-    commit(raw = false) { return post({ type: 'commit', raw }); },
+    commit(raw = false) { return modeReady ? post({ type: 'commit', raw }) : null; },
     dispose() {
       if (disposed) return;
       disposed = true;

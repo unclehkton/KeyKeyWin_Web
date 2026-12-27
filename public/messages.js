@@ -18,16 +18,17 @@ const SENTENCE_END = /[。！？!?…]$/;
 export function smartFailureStatus(reason) {
   const text = String(reason ?? '').trim() || '未知錯誤';
   const stop = SENTENCE_END.test(text) ? '' : '。';
-  return `智慧粵語載入失敗：${text}${stop}可㩒「重試」再試，或改用新耶魯／鬆馳耶魯。`;
+  return `智慧粵語／混載入失敗：${text}${stop}可㩒「重試」再試，或改用新耶魯／鬆馳耶魯。`;
 }
 
 // The same three states for the SmartCantonese mode, where the engine loads in the background and
 // the user can keep typing (or switch mode) meanwhile.
-export function smartMessages({ composition, ready, failed }) {
+export function smartMessages({ composition, ready, failed, blended = false }) {
+  const name = blended ? '混' : '智慧粵語';
   if (!ready) {
     return failed
-      ? { visual: '智慧粵語載入失敗，可㩒「重試」或者切去新耶魯或鬆馳耶魯', announcement: '智慧粵語載入失敗，可以㩒「重試」，或者切去新耶魯或鬆馳耶魯。' }
-      : { visual: '智慧粵語載入中…（可切去新耶魯或鬆馳耶魯即打）', announcement: '智慧粵語載入中，可以切去新耶魯或鬆馳耶魯即打。' };
+      ? { visual: `${name}載入失敗，可㩒「重試」或者切去新耶魯或鬆馳耶魯`, announcement: `${name}載入失敗，可以㩒「重試」，或者切去新耶魯或鬆馳耶魯。` }
+      : { visual: `${name}載入中…（可切去新耶魯或鬆馳耶魯即打）`, announcement: `${name}載入中，可以切去新耶魯或鬆馳耶魯即打。` };
   }
   if (!composition) return { visual: '打字母後會顯示候選字', announcement: '打字母後會顯示候選字。' };
   return { visual: '冇候選字', announcement: '冇候選字，可用 Backspace 修改。' };

@@ -9,8 +9,10 @@ import {
 import { emptyMessages, smartFailureStatus, smartMessages } from './messages.js';
 
 const modes = [
-  ['smart', '智慧粵語'], ['newyale', '新耶魯'], ['relaxhk', '鬆馳耶魯'],
+  ['smart', '智慧粵語'], ['blended', '混'], ['newyale', '新耶魯'], ['relaxhk', '鬆馳耶魯'],
 ];
+// SmartCantonese and 混 run in the same Worker; the two table modes decode in this thread.
+const engineMode = id => id === 'smart' || id === 'blended';
 const $ = id => document.getElementById(id);
 const editor = $('editor');
 const code = $('code');
@@ -31,6 +33,63 @@ let pageGeneration = 0;
 let pageHidden = false;
 let feedbackTimer;
 let lastInput = editor;
+// The opt-in English translation switch is session-only and starts off, matching upstream's
+// default. `englishMap` is the static `@E:` map the table modes reuse; it holds published words,
+// never the user's input. Blended mode and SmartCantonese ask the Worker instead.
+let englishOn = false;
+let englishMap = null;
+let englishLoading = null;
+// Identifies the latest switch request, so a slow `english.json` fetch cannot apply a setting the
+// user already turned off (or that pagehide cleared).
+let englishRequest = 0;
+
+// The table modes' 英譯 layer. Loaded only when the switch is on; the payload is the published
+// `@E:` map, so it is safe to keep for the page's lifetime and never contains user input.
+function loadEnglishMap() {
+  if (englishMap) return Promise.resolve(englishMap);
+  if (!englishLoading) {
+    englishLoading = (async () => {
+      const response = await fetch('./data/english.json');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      if (!data?.map || typeof data.map !== 'object') throw new Error('英譯對照格式無效');
+      englishMap = data.map;
+      return englishMap;
+    })().finally(() => { englishLoading = null; });
+  }
+  return englishLoading;
+}
+function englishTableCandidates(code, primary) {
+  // Exact words are the switch's purpose, including one-letter ones (`i` → 我), so the exact
+  // lookup runs for any code. Only the prefix expansion needs a length floor and an empty table:
+  // a one- or two-letter prefix would otherwise flood the list with every word that starts so.
+  if (!englishOn || !englishMap || !/^[a-z]+$/.test(code)) return { exact: [], prefix: [] };
+  const primaryEmpty = primary.length === 0;
+  const seen = new Set(primary.map(candidate => candidate.value));
+  const exact = [];
+  const prefix = [];
+  const push = (list, value, annotation, key) => {
+    if (seen.has(value)) return;
+    seen.add(value);
+    list.push({ key, value, annotation, english: true });
+  };
+  // `englishMap` is a plain JSON object, so `englishMap[code]` also answers inherited names such
+  // as `constructor` with a function; iterating that would throw while the table mode renders.
+  const exactValues = Object.hasOwn(englishMap, code) ? englishMap[code] : [];
+  for (const value of exactValues) push(exact, value, `${code} · 英譯`, `@E:${code}`);
+  if (primaryEmpty && code.length >= 2) {
+    for (const key of Object.keys(englishMap)) {
+      if (prefix.length >= 24) break;
+      if (key === code || !key.startsWith(code)) continue;
+      for (const value of englishMap[key]) {
+        push(prefix, value, `${key} · 英譯`, `@E:${key}`);
+        if (prefix.length >= 24) break;
+      }
+    }
+    push(prefix, code, 'EN', `@EN:${code}`);
+  }
+  return { exact, prefix };
+}
 
 // SmartCantonese runs in a Web Worker: the wasm module decompresses the lexicon in its own memory
 // and decodes every keystroke there, so the main thread only moves DOM nodes. `smartState` mirrors
@@ -41,8 +100,9 @@ const SMART_STATUS = {
   download: '下載智慧粵語詞庫…',
   compile: '編譯智慧粵語引擎…',
   decompress: '解壓智慧粵語詞庫…',
+  cangjie: '下載混模式碼表…',
 };
-let smartState = { text: '', preedit: '', incomplete: false, candidates: [], seq: null };
+let smartState = { text: '', preedit: '', incomplete: false, candidates: [], annotations: [], seq: null };
 // The candidate list as it is actually painted: the snapshot sequence it came from and the full
 // list. A Worker reply can land while a finger holds a button, updating smartState without a
 // render; a click or digit must then refer to what the user can see, not to the newer unseen list.
@@ -53,6 +113,10 @@ let smartFailed = null;
 // lands first and its punctuation follows it, even when a second commit is already in flight:
 // "!" then "?" after a composition reads "你!?" rather than the punctuation racing ahead.
 let afterCommit = [];
+// The sequence of the latest key posted but not yet answered. In 混 a digit typed while that reply
+// is still in flight belongs to the token being typed (an email or a number), not to a candidate
+// list that has not caught up; a digit pressed after the list lands still selects from it.
+let lastKeySeq = null;
 // The sequence of the latest commit posted but not yet answered. Text pressed while it is in
 // flight queues behind that commit instead of inserting into the editor ahead of it.
 let pendingCommit = null;
@@ -71,16 +135,25 @@ let smartRenderPending = false;
 const smartHandlers = {
   onStatus(phase) {
     // A hidden page stays as pagehide left it; pageshow repaints from the live state.
-    if (!pageHidden && mode === 'smart') $('loading').textContent = SMART_STATUS[phase] ?? '載入智慧粵語…';
+    if (!pageHidden && engineMode(mode)) $('loading').textContent = SMART_STATUS[phase] ?? '載入智慧粵語／混…';
   },
   onReady() {
     smartFailed = null;
     if (pageHidden) return;
     $('smart-retry').hidden = true;
-    if (mode === 'smart') {
-      $('loading').textContent = '';
+    if (engineMode(mode)) {
+      if (mode === 'blended' && !smart.modeReady) showLoading();
+      else $('loading').textContent = '';
       renderSmart();
     }
+  },
+  onModeReady() {
+    if (pageHidden || !engineMode(mode)) return;
+    $('loading').textContent = '';
+    // A code typed into the field while the sidecar downloaded is still there; feed it before
+    // the repaint diffs the field against the engine's empty composition and clears it.
+    updateSmartCode();
+    renderSmart();
   },
   onState: applySmartState,
   onError(error) {
@@ -93,11 +166,11 @@ const smartHandlers = {
 // empty reason becomes a readable one instead of leaving a colon hanging.
 function reportSmartFailure(reason) {
   smartFailed = String(reason ?? '').trim() || '未知錯誤';
-  smartState = { text: '', preedit: '', incomplete: false, candidates: [], seq: null };
+  smartState = { text: '', preedit: '', incomplete: false, candidates: [], annotations: [], seq: null };
   // Remember the failure, but paint nothing into a page that is already hidden: pageshow shows it
   // from the same state.
   if (pageHidden) return;
-  if (mode === 'smart') {
+  if (engineMode(mode)) {
     state = { composition: '', page: 0 };
     afterCommit = [];
     pendingCommit = null;
@@ -117,7 +190,7 @@ function retrySmart() {
   if (!smart.failed) return;
   smart.dispose();
   smartFailed = null;
-  smartState = { text: '', preedit: '', incomplete: false, candidates: [], seq: null };
+  smartState = { text: '', preedit: '', incomplete: false, candidates: [], annotations: [], seq: null };
   state = { composition: '', page: 0 };
   afterCommit = [];
   pendingCommit = null;
@@ -130,6 +203,8 @@ function retrySmart() {
   smart = next;
   next.setScheme(schemeSelect.value);
   next.setAbbreviations(abbrevToggle.checked);
+  next.setMode(mode);
+  next.setEnglish(englishOn);
   if (!next.supported) {
     // No Worker can be built, so there is nothing that could finish loading. Paint the failure and
     // its retry now; the client repeats the same report on a microtask.
@@ -137,7 +212,7 @@ function retrySmart() {
     return;
   }
   $('smart-retry').hidden = true;
-  if (mode === 'smart') {
+  if (engineMode(mode)) {
     showLoading();
     render();
   }
@@ -248,12 +323,14 @@ function consumeCodeField() {
 function showLoading() {
   // A hidden page has no status line to show; pageshow sets it again from live state.
   if (pageHidden) return;
-  if (mode === 'smart') {
-    $('loading').textContent = smart.ready
-      ? ''
-      : smartFailed
+  if (engineMode(mode)) {
+    if (!smart.ready) {
+      $('loading').textContent = smartFailed
         ? smartFailureStatus(smartFailed)
-        : '載入智慧粵語中…（可切去新耶魯或鬆馳耶魯即打）';
+        : '載入智慧粵語／混中…（可切去新耶魯或鬆馳耶魯即打）';
+      return;
+    }
+    $('loading').textContent = smart.modeReady ? '' : '下載混模式碼表…';
     return;
   }
   $('loading').textContent = index ? '' : '載入碼表中…';
@@ -262,20 +339,38 @@ function showLoading() {
 // The candidate list and the "how to read this" strings both depend on the mode, so they are
 // derived once here instead of being guessed at each call site.
 function modeMessages() {
-  if (mode === 'smart')
-    return smartMessages({ composition: state.composition, ready: smart.ready, failed: Boolean(smartFailed) });
+  if (engineMode(mode))
+    return smartMessages({
+      composition: state.composition,
+      ready: smart.ready && smart.modeReady,
+      failed: Boolean(smartFailed),
+      blended: mode === 'blended',
+    });
   return emptyMessages({
     composition: state.composition,
     hasIndex: Boolean(index),
     failed: $('loading').textContent.startsWith('碼表載入失敗'),
   });
 }
+function tableCandidates(value) {
+  const base = index ? queryCandidates(index, value, learning.counts(mode)) : [];
+  // The switch belongs to the two built-in table modes. An imported table keeps its own order.
+  if (mode !== 'newyale' && mode !== 'relaxhk') return base;
+  const { exact, prefix } = englishTableCandidates(value, base);
+  // An exact English word is what the switch is for, so show it before the table candidates.
+  // Prefix matches stay behind them: they are guesses, not a translation of what was typed.
+  return [...exact, ...base, ...prefix];
+}
 function candidates() {
-  if (mode === 'smart')
+  if (engineMode(mode))
     return smartState.candidates.map((value, position) => ({
-      key: String(position), value, position, version: smartState.seq,
+      key: String(position),
+      value,
+      position,
+      version: smartState.seq,
+      annotation: smartState.annotations?.[position] ?? '',
     }));
-  return index ? queryCandidates(index, state.composition, learning.counts(mode)) : [];
+  return tableCandidates(state.composition);
 }
 // SmartCantonese state arrives from the worker; a commit lands in the editor and the rest is
 // mirrored for the next render. `state.composition` tracks the romanisation the engine holds, so a
@@ -296,6 +391,7 @@ function applySmartState(message) {
   // (a newer operation already overtook it), then release only the text queued behind that
   // commit; anything waiting for a later commit stays queued.
   if (message.commit) insertCommitted(message.commit);
+  if (message.seq !== undefined && lastKeySeq !== null && message.seq >= lastKeySeq) lastKeySeq = null;
   if (message.seq !== undefined) {
     if (pendingCommit !== null && message.seq >= pendingCommit) {
       pendingCommit = null;
@@ -309,9 +405,10 @@ function applySmartState(message) {
     preedit: message.preedit,
     incomplete: message.incomplete,
     candidates: message.candidates,
+    annotations: message.annotations ?? [],
     seq: message.seq,
   };
-  if (mode !== 'smart') return;
+  if (!engineMode(mode)) return;
   state = { composition: message.raw, page: 0 };
   renderSmart();
 }
@@ -326,18 +423,21 @@ function insertCommitted(value) {
 // next code field edit can diff against what the engine will actually hold.
 function smartFeed(char) {
   state = { ...state, composition: state.composition + char };
-  smart.feed(char);
+  const seq = smart.feed(char);
+  if (seq !== null) lastKeySeq = seq;
+  return seq;
 }
 function smartBackspace() {
   state = { ...state, page: 0, composition: state.composition.slice(0, -1) };
   smart.backspace();
 }
 function smartClear() {
-  smartState = { text: '', preedit: '', incomplete: false, candidates: [], seq: null };
+  smartState = { text: '', preedit: '', incomplete: false, candidates: [], annotations: [], seq: null };
   state = { composition: '', page: 0 };
   afterCommit = [];
   pendingCommit = null;
   pendingSelect = null;
+  lastKeySeq = null;
   clearSpentField();
   smart.clear();
   render();
@@ -354,10 +454,15 @@ function render() {
   smartRenderPending = false;
   // Record the list this paint shows. A later snapshot may update smartState without a render
   // (a finger still holds a button), and digits must still act on the visible list.
-  rendered = mode === 'smart'
+  rendered = engineMode(mode)
     ? { version: smartState.seq, candidates: smartState.candidates.slice() }
     : { version: null, candidates: [] };
-  if (!ime.composing && code.value !== state.composition) code.value = state.composition;
+  if (!ime.composing && code.value !== state.composition
+      && !(mode === 'blended' && smart.ready && !smart.modeReady)) {
+    // A 混 code typed while the sidecar downloads survives the loading repaints; onModeReady
+    // feeds it to the engine before the next render compares the field with the composition.
+    code.value = state.composition;
+  }
   const all = candidates();
   const visible = all.slice(state.page * 10, (state.page + 1) * 10);
   // Keep keyboard focus on the same candidate when the list is rebuilt (for example after a
@@ -381,8 +486,17 @@ function render() {
     button.dataset.candidateId = `${candidate.key}\u0000${candidate.value}`;
     const key = document.createElement('kbd');
     key.textContent = String((i + 1) % 10);
-    button.append(key, document.createTextNode(candidate.value));
-    button.setAttribute('aria-label', `按 ${key.textContent} 選 ${candidate.value}`);
+    const label = document.createElement('span');
+    label.textContent = candidate.value;
+    button.append(key, label);
+    if (candidate.annotation) {
+      const annotation = document.createElement('span');
+      annotation.className = 'annotation';
+      annotation.textContent = candidate.annotation;
+      button.append(annotation);
+    }
+    button.setAttribute('aria-label',
+      `按 ${key.textContent} 選 ${candidate.value}${candidate.annotation ? `（${candidate.annotation}）` : ''}`);
     button.addEventListener('pointerdown', event => gesture.press(event));
     button.addEventListener('click', () => choose(candidate));
     buttons.push(button);
@@ -430,7 +544,7 @@ function insert(value) {
 function choose(candidate) {
   // A candidate tap only exists while a code is composed, but consume the field on both paths so
   // a mid-composition tap can never leave the code field, the tap or the deferred input behind.
-  if (mode === 'smart') {
+  if (engineMode(mode)) {
     if (!state.composition) { consumeCodeField(); return; }
     // The worker answers with the new snapshot (and any text the desktop rules would commit).
     // Pass the version and character the button showed: the Worker's table may have moved on
@@ -447,7 +561,7 @@ function choose(candidate) {
     return;
   }
   if (!state.composition) { consumeCodeField(); return; }
-  learning.record(mode, candidate.key, candidate.value);
+  if (!candidate.english) learning.record(mode, candidate.key, candidate.value);
   insert(candidate.value);
   state = { composition: '', page: 0 };
   consumeCodeField(); // The click spends the composition; a late commit must not revive it.
@@ -455,13 +569,13 @@ function choose(candidate) {
   lastInput.focus();
 }
 function dispatch(event) {
-  if (mode === 'smart') return dispatchSmart(event);
+  if (engineMode(mode)) return dispatchSmart(event);
   if (!index) return false; // Until loading succeeds, the editor is a normal textarea.
-  const result = step(state, event, value => index ? queryCandidates(index, value, learning.counts(mode)) : []);
+  const result = step(state, event, tableCandidates);
   if (!result.handled) return false;
   state = result.state;
   if (result.action) {
-    learning.record(mode, result.action.key, result.action.value);
+    if (!result.action.english) learning.record(mode, result.action.key, result.action.value);
     insert(result.action.value);
   }
   render();
@@ -479,12 +593,26 @@ function dispatchSmart(event) {
     // The first select already spent the composition; a second digit while its reply is still in
     // flight is not another selection, so drop it instead of submitting the same choice twice.
     if (pendingSelect !== null) return true;
+    // A digit that arrives before the reply for the previous key is part of the ASCII token the
+    // user is typing (`tklau315`), not a pick from a list no one has seen yet.
+    if (mode === 'blended' && lastKeySeq !== null) {
+      smartFeed(event.value);
+      return true;
+    }
     const offset = event.value === '0' ? 9 : Number(event.value) - 1;
     const position = state.page * 10 + offset;
     // A digit refers to the list on screen. If a snapshot landed while a render was held back,
     // smartState is newer than that list, so take the character the digit actually showed.
     const shown = rendered.candidates[position];
-    if (shown === undefined) return false;
+    if (shown === undefined) {
+      // In 混, a digit outside the visible selection range continues an ASCII token instead
+      // (`gpt4`, `iphone17`). A real selection key still selects above.
+      if (mode === 'blended') {
+        smartFeed(event.value);
+        return true;
+      }
+      return false;
+    }
     const spent = !ime.composing && !ime.stale ? (code.value || state.composition) : null;
     state = { composition: '', page: 0 };
     const seq = smart.select(position, rendered.version, shown) ?? null;
@@ -497,7 +625,9 @@ function dispatchSmart(event) {
   }
   if (event.type === 'backspace') { smartBackspace(); return true; }
   if (event.type === 'escape') { smartClear(); return true; }
-  if (event.type === 'space' || event.type === 'enter') { smartCommit(false); return true; }
+  if (event.type === 'space') { smartCommit(false); return true; }
+  if (event.type === 'enter') { smartCommit(mode === 'blended'); return true; }
+  if (event.type === 'text') { smartFeed(event.value); return true; }
   if (event.type === 'page') {
     const last = Math.max(0, Math.ceil(smartState.candidates.length / 10) - 1);
     state = { ...state, page: Math.max(0, Math.min(last, state.page + event.direction)) };
@@ -510,7 +640,7 @@ function dispatchSmart(event) {
 // then prevents the default text insertion). Letters are fed from the editor; in the code field
 // they arrive through the `input` event instead, so the field's delta can be diffed exactly once.
 function handleSmartKeys(event, inCode) {
-  if (!smart.ready) return false;
+  if (!smart.ready || !smart.modeReady) return false;
   const composing = Boolean(state.composition);
   // A commit is already in flight. Text keys queue behind it in press order, so they cannot
   // insert ahead of the asynchronous commit; letters, apostrophe and the pager keys keep their
@@ -529,7 +659,7 @@ function handleSmartKeys(event, inCode) {
   }
   if (/^[a-z]$/i.test(event.key)) {
     if (inCode) return false;
-    smartFeed(event.key.toLowerCase());
+    smartFeed(mode === 'blended' ? event.key : event.key.toLowerCase());
     return true;
   }
   if (event.key === "'") {
@@ -555,7 +685,15 @@ function handleSmartKeys(event, inCode) {
   }
   if (event.key === 'Enter') {
     if (!composing) return false;
-    smartCommit(event.shiftKey);
+    smartCommit(mode === 'blended' ? true : event.shiftKey);
+    return true;
+  }
+  // 混 owns punctuation and symbols itself: `,` after an email token commits the token plus `，`,
+  // while `.` continues `www.`/`http://` and `/` a URL path. That takes precedence over the
+  // `, . /` pager aliases; PageUp, PageDown and the arrow keys still page in this mode.
+  if (mode === 'blended' && event.key.length === 1) {
+    if (inCode) return false;
+    smartFeed(event.key);
     return true;
   }
   const pageDirection = pageDirectionForKey(event.key);
@@ -569,6 +707,20 @@ function handleSmartKeys(event, inCode) {
   }
   return false;
 }
+// The table modes can use the 英譯 switch only after the published `@E:` map is in memory. The
+// fetch is static data, so a mode switch or pagehide can simply drop a reply that arrived late.
+function ensureEnglishMap(token = request, generation = pageGeneration) {
+  if (!englishOn || englishMap) return;
+  loadEnglishMap().then(() => {
+    if (token === request && generation === pageGeneration && !pageHidden && !engineMode(mode)) render();
+  }).catch(error => {
+    if (token !== request || generation !== pageGeneration || pageHidden) return;
+    englishOn = false;
+    $('english').checked = false;
+    $('import-status').textContent = `英譯載入失敗：${error.message}`;
+    render();
+  });
+}
 async function switchMode(id) {
   const token = ++request;
   const generation = pageGeneration;
@@ -576,20 +728,30 @@ async function switchMode(id) {
   state = { composition: '', page: 0 };
   afterCommit = []; // A commit that belonged to the mode being left must not land in this one.
   pendingCommit = null;
+  lastKeySeq = null;
   pendingSelect = null;
   clearSpentField();
   if (smart.supported) smart.clear(); // Any live composition belongs to the mode being left.
-  smartState = { text: '', preedit: '', incomplete: false, candidates: [], seq: null };
+  smartState = { text: '', preedit: '', incomplete: false, candidates: [], annotations: [], seq: null };
   consumeCodeField(); // A mode switch drops the code field, its tap and any open composition.
   for (const button of $('modes').querySelectorAll('[data-mode]'))
     button.setAttribute('aria-pressed', String(button.dataset.mode === id));
-  $('scheme-label').hidden = !(id === 'smart' && smart.supported);
-  $('abbrev-label').hidden = !(id === 'smart' && smart.supported);
-  $('smart-retry').hidden = !(id === 'smart' && Boolean(smartFailed));
-  if (id === 'smart') {
+  const engine = engineMode(id);
+  $('scheme-label').hidden = !(engine && smart.supported);
+  $('abbrev-label').hidden = !(engine && smart.supported);
+  $('english-label').hidden = id.startsWith('custom-');
+  $('smart-retry').hidden = !(engine && Boolean(smartFailed));
+  if (engine) {
     // The worker loads in the background: the page stays usable, and the user can leave for a
-    // table mode at any time (the buttons above are live from the first paint).
+    // table mode at any time (the buttons above are live from the first paint). Switching to 混
+    // lazy-loads its Cangjie sidecar; `smart.modeReady` gates typing until it lands.
     index = null;
+    if (smart.supported) {
+      // The Worker keeps its own English flag, so carry the page's live switch into the mode.
+      // A table-mode toggle never reaches the Worker, and 混 or 新耶魯 would keep the old one.
+      smart.setEnglish(englishOn);
+      smart.setMode(id);
+    }
     showLoading();
     render();
     return;
@@ -597,7 +759,7 @@ async function switchMode(id) {
   index = cache.get(id) ?? null;
   showLoading();
   render();
-  if (index) return;
+  if (index) { ensureEnglishMap(token, generation); return; }
   try {
     const response = await fetch(`./data/${id}.json`);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -611,6 +773,7 @@ async function switchMode(id) {
     if (token !== request || generation !== pageGeneration) return;
     index = loaded;
     $('loading').textContent = '';
+    ensureEnglishMap(token, generation);
     render();
   } catch (error) {
     if (token === request && generation === pageGeneration) {
@@ -623,7 +786,7 @@ function handleKeys(event) {
   if (event.isComposing || (ime.composing && event.target === code) || event.key === 'Process' || event.metaKey || event.altKey) return;
   if (event.ctrlKey) return;
   const inCode = event.target === code;
-  if (mode === 'smart') {
+  if (engineMode(mode)) {
     if (handleSmartKeys(event, inCode)) event.preventDefault();
     return;
   }
@@ -674,7 +837,7 @@ schemeSelect.addEventListener('change', event => {
   pendingSelect = null;
   clearSpentField();
   state = { composition: '', page: 0 };
-  smartState = { text: '', preedit: '', incomplete: false, candidates: [], seq: null };
+  smartState = { text: '', preedit: '', incomplete: false, candidates: [], annotations: [], seq: null };
   smart.setScheme(event.target.value);
   consumeCodeField();
   render();
@@ -685,6 +848,49 @@ const abbrevToggle = $('abbrev');
 abbrevToggle.checked = smart.abbreviations;
 abbrevToggle.addEventListener('change', () => {
   smart.setAbbreviations(abbrevToggle.checked);
+});
+// Opt-in English translation, session-only and off by default. The Worker handles SmartCantonese
+// and 混; the table modes use the published `@E:` map.
+const englishToggle = $('english');
+englishToggle.addEventListener('change', async () => {
+  const wanted = englishToggle.checked;
+  const requestId = ++englishRequest;
+  const generation = pageGeneration;
+  if (engineMode(mode)) {
+    englishOn = wanted;
+    smart.setEnglish(wanted);
+    render();
+    return;
+  }
+  if (!wanted) {
+    englishOn = false;
+    render();
+    return;
+  }
+  // The switch is the user's intent from this moment, not from when the map lands: switching to
+  // 混 or 新耶魯 during the download must carry it to the Worker, whose English list does not
+  // depend on this file.
+  englishOn = true;
+  render();
+  try {
+    await loadEnglishMap();
+    // pagehide, a mode switch or a user who turned the switch off while the map downloaded all
+    // win over this reply; otherwise the cleared switch would come back on after a restore.
+    if (requestId !== englishRequest || generation !== pageGeneration || pageHidden
+        || !englishToggle.checked) return;
+    render();
+  } catch (error) {
+    if (requestId !== englishRequest || generation !== pageGeneration || pageHidden
+        || !englishToggle.checked) return;
+    // english.json is only the table modes' layer. An engine mode translates from its own list,
+    // so a table-map failure must not undo the switch there; the next table visit retries and
+    // reports the failure.
+    if (engineMode(mode)) return;
+    englishOn = false;
+    englishToggle.checked = false;
+    $('import-status').textContent = `英譯載入失敗：${error.message}`;
+    render();
+  }
 });
 editor.addEventListener('keydown', handleKeys);
 code.addEventListener('keydown', handleKeys);
@@ -759,9 +965,9 @@ function applySmartCodeDelta(next, previous) {
 // romanisation the engine holds, and anything that cannot be expressed as a delta (a paste, or an
 // IME replacing the text) rebuilds the composition instead.
 function updateSmartCode() {
-  if (!smart.ready || ime.composing) return; // While the IME owns the field its text is not ours.
+  if (!smart.ready || !smart.modeReady || ime.composing) return; // While the IME owns the field its text is not ours.
   const previous = state.composition;
-  const raw = code.value.toLowerCase();
+  const raw = mode === 'blended' ? code.value : code.value.toLowerCase();
   // A tap already spent this field text. If the IME restores it (usually with a trailing space)
   // after the click, swallow it instead of diffing it against the empty composition and feeding
   // the whole code back into the engine.
@@ -776,7 +982,8 @@ function updateSmartCode() {
   // A phone IME commits the word with a trailing space. That space is the Space key: it commits
   // the composition (the engine's chosen candidate) instead of being stripped by the sanitizer
   // and leaving the Worker with nothing to do.
-  if (/^[a-z']* +$/.test(raw)) {
+  const codePattern = mode === 'blended' ? /^[\x21-\x7e]* +$/ : /^[a-z']* +$/;
+  if (codePattern.test(raw)) {
     // A trailing space under a finger on a candidate yields to the tap, as in the table modes:
     // committing now would insert text before the click lands.
     if (!settling && gesture.pending) {
@@ -789,7 +996,9 @@ function updateSmartCode() {
     if (typed) smartCommit(false);
     return;
   }
-  const sanitized = raw.replace(/[^a-z']/g, '');
+  const sanitized = mode === 'blended'
+    ? raw.replace(/[^\x21-\x7e]/g, '')
+    : raw.replace(/[^a-z']/g, '');
   // A code change under a finger on a candidate or pager button waits for the tap, exactly like
   // the table modes: feeding it now would rebuild the list and remove the pressed button.
   if (!settling && gesture.pending && sanitized !== previous) {
@@ -819,7 +1028,7 @@ function updateCode() {
     clearSpentField();
     return;
   }
-  if (mode === 'smart') {
+  if (engineMode(mode)) {
     updateSmartCode();
     return;
   }
@@ -887,7 +1096,7 @@ $('clear').addEventListener('click', () => {
   if (!window.confirm('清除全部打好嘅文字同目前輸入碼？')) return;
   editor.value = '';
   state = { composition: '', page: 0 };
-  smartState = { text: '', preedit: '', incomplete: false, candidates: [], seq: null };
+  smartState = { text: '', preedit: '', incomplete: false, candidates: [], annotations: [], seq: null };
   afterCommit = [];
   pendingCommit = null;
   pendingSelect = null;
@@ -1042,7 +1251,7 @@ function forgetPageState() {
   editor.value = '';
   code.value = '';
   state = { composition: '', page: 0 };
-  smartState = { text: '', preedit: '', incomplete: false, candidates: [], seq: null };
+  smartState = { text: '', preedit: '', incomplete: false, candidates: [], annotations: [], seq: null };
   rendered = { version: null, candidates: [] };
   afterCommit = [];
   pendingCommit = null;
@@ -1051,17 +1260,23 @@ function forgetPageState() {
   lastAnnouncement = '';
   lastInput = editor;
   learning.clear();
+  lastKeySeq = null;
+  englishOn = false;
+  englishMap = null;
+  englishLoading = null;
+  englishToggle.checked = false;
   $('feedback').textContent = '';
   $('copy').textContent = '複製文字';
   $('import-cin').value = '';
   $('import-status').textContent = '';
   forgetCustomTables();
   // A plain clear drops the composition but keeps the learning cache. The page is leaving, so the
-  // kept Worker must drop the learned choices as well as the composition.
+  // kept Worker must drop the learned choices, the 混 composition and the English switch too.
+  smart.setEnglish(false);
   smart.forget();
-  $('scheme-label').hidden = !(mode === 'smart' && smart.supported);
-  $('abbrev-label').hidden = !(mode === 'smart' && smart.supported);
-  $('smart-retry').hidden = !(mode === 'smart' && Boolean(smartFailed));
+  $('scheme-label').hidden = !(engineMode(mode) && smart.supported);
+  $('abbrev-label').hidden = !(engineMode(mode) && smart.supported);
+  $('smart-retry').hidden = !(engineMode(mode) && Boolean(smartFailed));
   render();
   // The browser stores this page as it is at this moment, so it must hold no candidate markup and
   // no live text. `render()` paints the page's usual empty state (a visible hint and an
@@ -1083,13 +1298,21 @@ window.addEventListener('pageshow', () => {
   // so a frozen latch timer cannot settle the code after the page is visible again and a spent
   // field text cannot swallow the first code the user types after the restore.
   resetImeState();
-  $('smart-retry').hidden = !(mode === 'smart' && Boolean(smartFailed));
+  $('smart-retry').hidden = !(engineMode(mode) && Boolean(smartFailed));
   // A table fetch pagehide interrupted was abandoned (see switchMode). Start the mode again so the
   // restored page either reloads the table or uses the copy the abandoned fetch cached; otherwise
   // it would stand on "載入碼表中…" with no request in flight to finish it.
-  if (mode !== 'smart' && !index) {
+  if (!engineMode(mode) && !index) {
     switchMode(mode);
     return;
+  }
+  // The same for an engine mode: pagehide forgot the Worker session, and a mode-ready that raced
+  // the 混 sidecar download was dropped with the old epoch. Ask for the mode again so the restored
+  // page applies the reset now, or when the sidecar lands, instead of standing on
+  // "下載混模式碼表…" with typing gated behind a readiness the page will never see.
+  if (engineMode(mode) && smart.supported) {
+    smart.setEnglish(englishOn);
+    smart.setMode(mode);
   }
   showLoading();
   render();
