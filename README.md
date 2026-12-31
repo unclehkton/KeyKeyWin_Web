@@ -174,7 +174,7 @@ KeyKey 網頁輸入法建基於 [keithligh/KeyKeyWin](https://github.com/keithli
 | 參照版本 | KeyKeyWin `v1.1.3`（2026-12-30 release，commit [`d83420c`](https://github.com/keithligh/KeyKeyWin/commit/d83420cecfd311a9c37d25d1de03665013eae2b3)） |
 | 桌面版 | [KeyKeyWin for Windows 11](https://github.com/keithligh/KeyKeyWin)（Windows 系統輸入法） |
 | macOS 版 | [KeyKeyMac](https://github.com/keithligh/KeyKeyMac)（macOS 原生輸入法） |
-| 授權 | 上游程式碼、碼表同詞庫採 MIT（© Keith Li）；新耶魯改編資料同部分語料另有 CC BY 4.0／CC0 鳴謝 |
+| 授權 | 上游程式碼、碼表同詞庫採 MIT（© Keith Li）；新耶魯改編資料同部分語料另有 CC BY 4.0／CC0 鳴謝，倉頡碼表另附 OpenVanilla 同 Jackchows/Cangjie5 嘅 MIT 鳴謝，詞庫語料亦包括 HKCanCor（CC BY 4.0），英譯表另附 Unihan（Unicode-3.0）同 OpenCC HKVariants（Apache-2.0）鳴謝 |
 | 本網頁版授權 | MIT（見 [LICENSE](./LICENSE)） |
 | 完整鳴謝 | [授權與鳴謝](https://keykeyweb.pages.dev/attribution.html) |
 
@@ -235,6 +235,6 @@ node scripts/build-lexicon.mjs
 
 上游嘅授權條款：所有 KeyKeyWin 原始碼均以 MIT 授權釋出，所有編譯詞庫均嚴格採用相容的寬鬆授權純文字資料集（MIT、CC0-1.0、CC-BY-4.0、Apache-2.0；零 BSD-3-Clause）；完整上游出處與 SHA-256 校驗紀錄請參閱上游 [THIRD_PARTY_NOTICES.md](https://github.com/keithligh/KeyKeyWin/blob/d83420cecfd311a9c37d25d1de03665013eae2b3/THIRD_PARTY_NOTICES.md)。
 
-本網頁版嘅上游程式碼、碼表同詞庫採 MIT（© Keith Li）；新耶魯改編資料同部分語料另有 CC BY 4.0／CC0 鳴謝。完整版本、SHA-256 同授權全文見[授權與鳴謝](https://keykeyweb.pages.dev/attribution.html)。
+本網頁版嘅上游程式碼、碼表同詞庫採 MIT（© Keith Li）；新耶魯改編資料同部分語料另有 CC BY 4.0／CC0 鳴謝，倉頡碼表另附 OpenVanilla 同 Jackchows/Cangjie5 嘅 MIT 鳴謝，詞庫語料亦包括 HKCanCor（CC BY 4.0），英譯表另附 Unihan（Unicode-3.0）同 OpenCC HKVariants（Apache-2.0）鳴謝。完整版本、SHA-256 同授權全文見[授權與鳴謝](https://keykeyweb.pages.dev/attribution.html)。
 
 本專案係獨立嘅網頁版，唔係 KeyKeyWin、KeyKeyMac 或 NewYale 官方產品，亦同佢哋冇隸屬、認可或贊助關係。

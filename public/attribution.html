@@ -8,7 +8,7 @@
   <meta name="color-scheme" content="light dark">
   <meta name="referrer" content="no-referrer">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23242424'/%3E%3Ctext x='32' y='46' text-anchor='middle' font-size='42' fill='white'%3EK%3C/text%3E%3C/svg%3E">
-  <meta name="description" content="KeyKey 網頁輸入法嘅碼表、詞庫與軟件授權鳴謝：NewYale（MIT / CC BY 4.0）、RelaxHK（MIT）、智慧粵語詞庫同引擎原碼嘅出處、固定版本、SHA-256 digest，以及 bundled brotli-decompressor（BSD-3-Clause）嘅授權全文。">
+  <meta name="description" content="KeyKey 網頁輸入法嘅碼表、詞庫與軟件授權鳴謝：NewYale（MIT / CC BY 4.0）、RelaxHK（MIT）、OpenVanilla 同 Jackchows/Cangjie5 倉頡碼表（MIT）、英譯表嘅 Unihan（Unicode License v3）同 OpenCC HKVariants（Apache-2.0）出處、HKCanCor 語料（CC BY 4.0）、智慧粵語詞庫同引擎原碼嘅出處、固定版本、SHA-256 digest，以及 bundled brotli-decompressor（BSD-3-Clause）嘅授權全文。">
   <link rel="canonical" href="https://keykeyweb.pages.dev/attribution.html">
   <meta name="robots" content="index,follow">
   <link rel="stylesheet" href="./style.css">
@@ -25,22 +25,174 @@
     <p><a href="https://github.com/keithligh/KeyKeyWin/blob/d83420cecfd311a9c37d25d1de03665013eae2b3/DataTables/NewYale.cin">原始 NewYale.cin</a>，SHA-256：<code>96490cf63fdc0b373b754fbd6c2f7742d8b5972221b3bed51484ffe2b99e2b1a</code>。</p>
     <p>Keith Li (2026) 的產生器、音韻規則與編製採 <a href="https://opensource.org/license/mit">MIT</a>；改編資料同時須遵守 <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> 鳴謝條款。NewYale 原檔註明以下語料：</p>
     <ul>
-      <li><a href="https://github.com/yuetyam/jyutping">yuetyam/jyutping</a> @ <code>d9bcc17fa49ae3398b68cae81e2188d568f7c614</code>，<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>。</li>
-      <li><a href="https://github.com/rime/rime-cantonese">Rime Cantonese</a> @ <code>259f0e48bba840c3a2e0d117539e96937f3d89bc</code>，<code>jyut6ping3.chars.dict.yaml</code>，CC BY 4.0。鳴謝 Cantonese Computational Linguistics Infrastructure Development Workgroup (CanCLID) 與 Rime Cantonese contributors；不表示他們認可本專案。</li>
+      <li><a href="https://github.com/yuetyam/jyutping">yuetyam/jyutping</a> @ <code>d9bcc17fa49ae3398b68cae81e2188d568f7c614</code>，<code>jyutping.txt</code>，<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>。</li>
+      <li><a href="https://github.com/rime/rime-cantonese">Rime Cantonese</a> @ <code>259f0e48bba840c3a2e0d117539e96937f3d89bc</code>，<code>jyut6ping3.chars.dict.yaml</code>，<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>。鳴謝 Cantonese Computational Linguistics Infrastructure Development Workgroup (CanCLID) 與 Rime Cantonese contributors；不表示他們認可本專案。</li>
     </ul>
-    <p>原始 NewYale 按單字粵拼讀音篩選、頻率排序，並用獨立設計音韻規則映射至統一輸入碼。本網站再轉換為 JSON。</p>
+    <p>原始 NewYale 按單字粵拼讀音篩選、頻率排序，並用獨立設計音韻規則映射至統一輸入碼。本網站再轉換為 JSON。NewYale 嘅上游 repository 係 <a href="https://github.com/keithligh/NewYale">keithligh/NewYale</a>（release <code>v1.0.0</code>，commit <code>1ac9401</code>），依上游 <a href="https://github.com/keithligh/KeyKeyWin/blob/d83420cecfd311a9c37d25d1de03665013eae2b3/THIRD_PARTY_NOTICES.md">THIRD_PARTY_NOTICES.md</a> 所載。</p>
     <h2>鬆馳耶魯 RelaxHK</h2>
     <p><a href="https://github.com/keithligh/KeyKeyWin/blob/d83420cecfd311a9c37d25d1de03665013eae2b3/DataTables/Relaxhk.cin">原始 Relaxhk.cin</a>，作者 Keith Li，KeyKeyWin MIT 授權。上游固定 commit 嘅原檔（LF 換行）SHA-256 係 <code>be07322e6a486493b8b6922fea4f1ec9e2abdb8741038642958393fc657f6411</code>。</p>
     <p>本專案建置用嘅 <code>data-src/Relaxhk.cin</code> 係上述原檔加 CRLF 換行嘅副本（內容逐字相同，只差行尾），SHA-256 <code>020a0bf86e7e1f770b4e64e5db16fd90fd9b660cd27fa8a6ec09bb53c3a2b151</code>；建置腳本 pin 呢個副本。上游同一 commit 嘅 <a href="https://github.com/keithligh/KeyKeyWin/blob/d83420cecfd311a9c37d25d1de03665013eae2b3/THIRD_PARTY_NOTICES.md">THIRD_PARTY_NOTICES.md</a> 記載 <code>38fa2386252ac5c8f7501f6ac015c7fa41f93baff7d115ba54f2935025bfc17b</code>，同原檔及本專案副本都唔符。</p>
     <h2>智慧粵語 SmartCantonese（詞庫同引擎）</h2>
     <p>整句引擎嘅粵語解碼模組同詞庫來自 <a href="https://github.com/keithligh/KeyKeyWin/tree/d83420cecfd311a9c37d25d1de03665013eae2b3/EngineRust/src">KeyKeyWin</a>。網頁版隨站發佈 <code>data/smartcantonese.wasm</code>：<code>cantonese.rs</code>、<code>klm.rs</code>、<code>cin.rs</code>、<code>tc2sc.rs</code>、<code>hkscs.rs</code>、<code>atomic_io.rs</code> 由 commit <code>d83420cecfd311a9c37d25d1de03665013eae2b3</code>（release <code>v1.1.3</code>，MIT，© Keith Li）逐位元組照抄；<code>viterbi.rs</code>、<code>mandarin.rs</code> 由 commit <code>173027760a8b74ce9faa15d76505c5f7abc90266</code>（release <code>v1.0.25</code>）逐位元組照抄。上游 v1.0.25 之後有改動呢兩個檔，但只涉及網頁未啟用嘅 Shift 切換原文救援同漢語拼音路徑；同步 <code>mandarin.rs</code> 仲要加入新版 <code>pinyin.rs</code> 同網站唔發佈嘅 <code>@P:</code> 詞庫表，所以維持 pin 喺 <code>v1.0.25</code>。上游 v1.1.1 同 v1.1.3 嘅前綴連續性、死鍵拒絕、bigram 修正同混模式前綴補完改動喺 <code>engine.rs</code>（網頁唔 vendor 呢個 Windows 驅動），網頁版按各 driver 嘅現有結構移植：混模式嘅前綴補完同 bigram context 喺 <code>src/blended.rs</code>，查表模式嘅死鍵拒絕喺 <code>public/core.js</code>，讀音提示喺 <code>src/api.rs</code>。SHA-256 對照見 <code>engine/upstream/NOTICE.md</code>。只有兩處 Windows 相依換咗等價實作：SQLite 學習紀錄改成本頁記憶體 cache，Win32 記憶體映射改為一次性讀入。</p>
     <p>網站發佈嘅 <code>data/smartcantonese.lex</code>（5,429,370 bytes）由上游詞庫 <code>KeyKeyLexicon.klm</code> 重新打包而成。原始檔 47,537,328 bytes，SHA-256 <code>bfa68b2fd5392af780c60e82c3dddc71a4b6a5f06a6d4d1090cedfc663e8d318</code>，詞庫版本字串 <code>1.0.38-win11-2026-keykeyweb</code>，由上游 release <code>v1.0.38</code> 嘅 <code>KeyKeyWin-Portable-1.0.38-win11.zip</code>（SHA-256 <code>7646a3a385be5bf071d0197b7f436a6e5289727fb7205f9c48d0cd4042050741</code>）抽出；上游 <code>v1.1.1</code> 同 <code>v1.1.3</code> 只改引擎行為，冇重煮詞庫，所以詞庫資料仍然係呢個版本。改動內容只有三項：① 只保留粵語單字組（<code>@C:</code>、<code>@CT:</code>、<code>@CR:</code>、<code>@CP:</code>、<code>@CI:</code>）、粵語 bigram 同英譯表（<code>@E:</code>），共 466,533 個單字項、11,106 條 bigram；② 用上游同一個序列化器重新寫出；③ 加入上游 <code>Generic-NewYale-cin</code> 對照組（2,488 個 key），令新耶魯方案可以喺網頁用。上游 v1.0.38 新增嘅漢語拼音表（<code>@P:</code>、<code>@PT:</code>、<code>@PR:</code>）唔屬粵語子集，所以唔會隨網站發佈。冇刪減候選、冇量化、冇改頻率同次序。原始 <code>.klm</code> 唔入庫、唔隨網站發佈，只在建置時讀取並校驗 SHA-256。</p>
-    <p>詞庫內粵語讀音由上游過濾同正規化自 <a href="https://github.com/rime/rime-cantonese">rime/rime-cantonese</a> @ <code>259f0e48bba840c3a2e0d117539e96937f3d89bc</code>（CC BY 4.0，鳴謝 Cantonese Computational Linguistics Infrastructure Development Workgroup (CanCLID) 同 Rime Cantonese contributors；不表示他們認可本專案）同 <a href="https://github.com/yuetyam/jyutping">yuetyam/jyutping</a> @ <code>d9bcc17fa49ae3398b68cae81e2188d568f7c614</code>（CC0 1.0）。上游列出嘅完整語料清單同「Changes Made」聲明見 <a href="https://github.com/keithligh/KeyKeyWin/blob/d83420cecfd311a9c37d25d1de03665013eae2b3/THIRD_PARTY_NOTICES.md">THIRD_PARTY_NOTICES.md</a>；上面新耶魯一節嘅鳴謝同樣適用於本詞庫。</p>
+    <p>詞庫內粵語讀音由上游過濾同正規化。發佈詞庫真正保留嘅語料來源如下，每項列出 repository、固定 commit、檔名、授權同上游 SHA-256：</p>
+    <ul>
+      <li><a href="https://github.com/rime/rime-cantonese">rime/rime-cantonese</a> @ <code>259f0e48bba840c3a2e0d117539e96937f3d89bc</code>：<code>jyut6ping3.chars.dict.yaml</code>（SHA-256 <code>9b053a594c80eae76545bcdd83239884a49b1ba48b89ca0ab9e8daac79f33013</code>）同 <code>jyut6ping3.words.dict.yaml</code>（SHA-256 <code>54d174ad2bb997e4a678b7b076b84e4dc5914481b32467cdea3b43e88b7d5474</code>），<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>。鳴謝 Cantonese Computational Linguistics Infrastructure Development Workgroup (CanCLID) 同 Rime Cantonese contributors；不表示他們認可本專案。</li>
+      <li><a href="https://github.com/yuetyam/jyutping">yuetyam/jyutping</a> @ <code>d9bcc17fa49ae3398b68cae81e2188d568f7c614</code>：<code>jyutping.txt</code>（SHA-256 <code>30d6722f0c4ba651e3d9cc0ac19bb9f60d7f1b6badc8cbbdfbe5b0449a32915a</code>），<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>。</li>
+      <li><a href="https://github.com/fcbond/hkcancor">fcbond/hkcancor</a> @ <code>39aeadf920e0b5ca93d0ad7792c59e740e7bdd65</code>（香港粵語語料庫 HKCanCor）：<code>data/hkcancor-utf8.zip</code>（SHA-256 <code>09223963b8756254e15353cad843f8a4b0cbc4b9223dc8a8fa27fb1cf846057e</code>），<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>。鳴謝 Kang Kwong Luke、Wong May Lai-yin、Francis Bond 同 HKCanCor contributors；不表示他們認可本專案。</li>
+      <li><a href="https://github.com/raptorkwok/cantonese-traditional-chinese-parallel-corpus">Cantonese-Traditional Chinese Parallel Corpus（CTCPC）</a>，鏡像喺 <a href="https://github.com/jacksonllee/pycantonese">jacksonllee/pycantonese</a> @ <code>3d729c01e53f6056cb1c6c527953837e9a106147</code>：<code>src/pycantonese/data/ctcpc/sents.json</code>（SHA-256 <code>7538e16c0cce9016731f238062c76304a5cb1154850cb7387fbe44c9b14f60cb</code>），<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>。</li>
+      <li><a href="https://github.com/CanCLID/expressions">CanCLID/expressions</a> @ <code>16a80e6c14b9f00c767dff4910b04579f8ee136c</code>：<code>constructions/list3.txt</code>（SHA-256 <code>b61d9326e2b3c42760f0085c4f97ecf42aa329a37bb977cce4b806abc167fe2f</code>）、<code>constructions/list4.txt</code>（SHA-256 <code>f10dd20f0e7b64e001c49ebe64d1e2a90ae0bbf1d75baac3e6f06ea961d36d12</code>）同 <code>constructions/negation.txt</code>（SHA-256 <code>a4397637ab2ff31f9df71d2fb7203f1fa3895925252e66e287abf53c2937c95b</code>），<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>。</li>
+    </ul>
+    <p><strong>改動（Changes Made）</strong>：上游將上述語料過濾同正規化做 canonical Jyutping 單字（unigram）、聲調索引、<code>@CI:</code> 縮寫、反查同 compound bigram 紀錄，並以 HKCanCor 嘅會話分詞 token 計數連同 CTCPC 校準口語香港粵語詞組概率同 <code>@CI:</code> 排名。本網站只保留粵語命名空間同 <code>@E:</code>，用上游同一個序列化器重新寫出，冇刪減候選、冇量化、冇改排序。</p>
+    <p>上游 <a href="https://github.com/keithligh/KeyKeyWin/blob/d83420cecfd311a9c37d25d1de03665013eae2b3/THIRD_PARTY_NOTICES.md">THIRD_PARTY_NOTICES.md</a> 另列嘅其他語料，只用嚟煮上游詞庫入面網站冇發佈嘅部分，所以唔喺上面列出：OpenCC 嘅繁簡轉換表、Unihan 嘅普通話讀音欄位、普通話同注音詞庫、聯想詞，以及速成同筆畫碼表。Unihan 同 OpenCC 另有部分用喺英譯表，已喺<a href="#english-table-sources">下面「英譯表來源」一節</a>列出。</p>
     <h2>混 BlendedMixed（倉頡同英譯）</h2>
     <p>混模式嘅規則（倉頡優先鎖定、粵語簡拼、英文即時對譯、電郵／網址／數字連打、<code>zx</code> 前綴、精準倉頡碼後嘅 3–4 碼前綴補完）來自上游 <code>EngineRust/src</code> 嘅 commit <code>d83420cecfd311a9c37d25d1de03665013eae2b3</code>（release <code>v1.1.3</code>）。網頁版嘅 <code>src/blended.rs</code> 只做瀏覽器接駁，唔另寫一套排序規則。</p>
-    <p>倉頡碼表 <code>data/blended-cangjie.lex</code>（703,885 bytes）由上游詞庫內嵌嘅 <code>Generic-cj-cin</code>（58,092 個 key／70,930 項）同 <code>Generic-cj5-hk-cin</code>（108,049 個 key／132,369 項）抽出，用同一個序列化器重新寫出並經 Brotli 壓縮，只在用戶第一次切去混模式時下載。倉頡碼表屬上游 KeyKeyWin 嘅編譯詞庫，以 MIT 授權隨上游釋出。</p>
-    <p>英譯表 <code>data/english.json</code>（56,541 bytes，2,004 個英文字）由同一個 <code>@E:</code> 詞庫命名空間抽出，只供查表模式使用；智慧粵語同混模式直接查 wasm 內嘅 <code>@E:</code> 表。英譯開關預設關，只留喺今次開頁嘅記憶，關頁即忘。</p>
+    <p>倉頡碼表 <code>data/blended-cangjie.lex</code>（703,885 bytes）由上游詞庫內嵌嘅 <code>Generic-cj-cin</code>（58,092 個 key／70,930 項）同 <code>Generic-cj5-hk-cin</code>（108,049 個 key／132,369 項）抽出，用同一個序列化器重新寫出並經 Brotli 壓縮，只在用戶第一次切去混模式時下載。兩個倉頡碼表另有佢哋自己嘅 MIT 鳴謝，全文存喺<a href="#cangjie-tables">下面「倉頡碼表來源」一節</a>。</p>
+    <p>英譯表 <code>data/english.json</code>（56,541 bytes，2,004 個 key／4,518 項）由同一個 <code>@E:</code> 詞庫命名空間抽出，只供查表模式使用；智慧粵語同混模式直接查 wasm 內嘅 <code>@E:</code> 表。表內容由兩部分組成：3,012 項來自上游自家整理嘅 MIT 表（log-prob -1.10 至 -2.80）；其餘 1,506 項（log-prob 低過 -3.40，分佈喺 1,218 個 key）係由 Unihan <code>kDefinition</code> 抽出、經 OpenCC <code>HKVariants.txt</code> 映射至香港標準字形嘅單字英譯。出處、授權同授權全文見<a href="#english-table-sources">下面「英譯表來源」一節</a>。英譯開關預設關，只留喺今次開頁嘅記憶，關頁即忘。</p>
     <p><code>hkscs.rs</code> 嘅 HKSCS-2016 對照表部分源自 <a href="https://encoding.spec.whatwg.org/index-big5.txt">WHATWG Encoding Standard <code>index-big5.txt</code></a>（CC0-1.0），並合併 HKSCS-2004、Windows CP950 ETen 擴充同香港日常粵語用字；上游 <code>hkscs.rs</code> 已註明來源同 SHA-256。</p>
+    <h2 id="cangjie-tables">倉頡碼表來源：OpenVanilla 同 Cangjie5（MIT）</h2>
+    <p><code>Generic-cj-cin</code>（倉頡三代）源自 <a href="https://github.com/openvanilla/OpenVanilla">openvanilla/OpenVanilla</a> @ <code>4a5ccb74df46db6872353456acd6dae8de73651b</code>：上游以 <code>DataTables/cj.cin</code>（SHA-256 <code>3209aeee3c16f31a26275299e2f1a61e7d3ae0b42037dc571d64755fd4790c60</code>）作為基礎，再合併 <code>DataTables/cj-ext.cin</code>（SHA-256 <code>9304afe835bdfa530596e1e67a39a04b4bfdfd61b4800b2a11644a5e244f6a23</code>），合併時略過 Private Use Area 碼位同重複項；本網站將合併後嘅碼表重新序列化。授權為 <a href="https://opensource.org/license/mit">MIT</a>，全文如下：</p>
+    <pre>MIT License
+
+Copyright (c) 2004-2026 The OpenVanilla Project
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
+    <p><code>Generic-cj5-hk-cin</code>（倉頡五代香港）源自 <a href="https://github.com/Jackchows/Cangjie5">Jackchows/Cangjie5</a> @ <code>c9b64e77951cba48bdfa5de8eaedd1a908666b9b</code>：<code>Cangjie5_HK.txt</code>（SHA-256 <code>2339b7dfc11d6675c6efe5e1d42ace576f4663328d6ef63f6d96a90a6f5f2252</code>），由 Jackchows 同 Cangjie5 contributors 打包同維護；本網站將碼表原封不動重新序列化。授權為 <a href="https://opensource.org/license/mit">MIT</a>，全文如下：</p>
+    <pre>MIT License
+
+Copyright (c) 2025 朱邦復（發明）/倉頡之友·馬來西亞（修訂）/倉頡五代補完計劃（修訂）
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
+    <h2 id="english-table-sources">英譯表來源：Unihan 同 OpenCC（Unicode-3.0 / Apache-2.0）</h2>
+    <p>英譯表係 <code>@E:</code> 命名空間嘅英文對譯表，隨 <code>data/smartcantonese.lex</code> 發佈，並導出成 <code>data/english.json</code>。以項計，全表 4,518 項分佈喺 2,004 個 key，由兩部分組成：3,012 項來自上游自家整理嘅 MIT 表（log-prob -1.10 至 -2.80）；1,506 項（log-prob 低過 -3.40，分佈喺 1,218 個 key）係由 Unihan <code>kDefinition</code> 抽出、經 OpenCC 映射至香港標準字形嘅單字英譯。</p>
+    <p>Unihan 部分：Unicode Consortium 嘅 Unihan 資料庫，<a href="https://www.unicode.org/Public/16.0.0/ucd/Unihan.zip">Unihan.zip</a>（SHA-256 <code>b8f000df69de7828d21326a2ffea462b04bc7560022989f7cc704f10521ef3e0</code>），用其中成員 <code>Unihan_Readings.txt</code>。本網站只發佈由 <code>kDefinition</code> 欄位（英文字義）導出嘅部分，唔發佈普通話讀音欄位。上游改動：過濾字義，刪去括號同地名、人名、古義等子句，只保留乾淨嘅小寫單字英譯，並將每個候選字映射至香港標準字形；本網站將呢個表原封不動重新序列化。授權為 <a href="https://www.unicode.org/license.txt">Unicode License v3</a>，全文如下：</p>
+    <pre>UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2024 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.</pre>
+    <p>OpenCC 部分：字形正規化取自 <a href="https://github.com/BYVoid/OpenCC">BYVoid/OpenCC</a> @ <code>4a864b33bb70ebd3254a05e332e8a8c64d3895b5</code> 嘅 <code>data/dictionary/HKVariants.txt</code>（SHA-256 <code>e5cd4345303224587102f2c9e4d2b67d2b7e349c6ce9152e4a118f4656cf7302</code>）。上游改動：只用佢嘅單字對單字香港異體字映射嚟揀每個 Unihan 候選嘅字形，另加三個手寫覆寫（裡→裏、衛→衞、麵→麪）；OpenCC 嘅繁簡轉換表唔隨網站發佈。版權屬 Carbo Kuo (BYVoid) 同 OpenCC contributors。授權為 <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License, Version 2.0</a>，全文如下：</p>
+    <pre>Apache License
+Version 2.0, January 2004
+http://www.apache.org/licenses/
+
+TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+1. Definitions.
+
+"License" shall mean the terms and conditions for use, reproduction, and distribution as defined by Sections 1 through 9 of this document.
+
+"Licensor" shall mean the copyright owner or entity authorized by the copyright owner that is granting the License.
+
+"Legal Entity" shall mean the union of the acting entity and all other entities that control, are controlled by, or are under common control with that entity. For the purposes of this definition, "control" means (i) the power, direct or indirect, to cause the direction or management of such entity, whether by contract or otherwise, or (ii) ownership of fifty percent (50%) or more of the outstanding shares, or (iii) beneficial ownership of such entity.
+
+"You" (or "Your") shall mean an individual or Legal Entity exercising permissions granted by this License.
+
+"Source" form shall mean the preferred form for making modifications, including but not limited to software source code, documentation source, and configuration files.
+
+"Object" form shall mean any form resulting from mechanical transformation or translation of a Source form, including but not limited to compiled object code, generated documentation, and conversions to other media types.
+
+"Work" shall mean the work of authorship, whether in Source or Object form, made available under the License, as indicated by a copyright notice that is included in or attached to the work (an example is provided in the Appendix below).
+
+"Derivative Works" shall mean any work, whether in Source or Object form, that is based on (or derived from) the Work and for which the editorial revisions, annotations, elaborations, or other modifications represent, as a whole, an original work of authorship. For the purposes of this License, Derivative Works shall not include works that remain separable from, or merely link (or bind by name) to the interfaces of, the Work and Derivative Works thereof.
+
+"Contribution" shall mean any work of authorship, including the original version of the Work and any modifications or additions to that Work or Derivative Works thereof, that is intentionally submitted to Licensor for inclusion in the Work by the copyright owner or by an individual or Legal Entity authorized to submit on behalf of the copyright owner. For the purposes of this definition, "submitted" means any form of electronic, verbal, or written communication sent to the Licensor or its representatives, including but not limited to communication on electronic mailing lists, source code control systems, and issue tracking systems that are managed by, or on behalf of, the Licensor for the purpose of discussing and improving the Work, but excluding communication that is conspicuously marked or otherwise designated in writing by the copyright owner as "Not a Contribution."
+
+"Contributor" shall mean Licensor and any individual or Legal Entity on behalf of whom a Contribution has been received by Licensor and subsequently incorporated within the Work.
+
+2. Grant of Copyright License. Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare Derivative Works of, publicly display, publicly perform, sublicense, and distribute the Work and such Derivative Works in Source or Object form.
+
+3. Grant of Patent License. Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable (except as stated in this section) patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer the Work, where such license applies only to those patent claims licensable by such Contributor that are necessarily infringed by their Contribution(s) alone or by combination of their Contribution(s) with the Work to which such Contribution(s) was submitted. If You institute patent litigation against any entity (including a cross-claim or counterclaim in a lawsuit) alleging that the Work or a Contribution incorporated within the Work constitutes direct or contributory patent infringement, then any patent licenses granted to You under this License for that Work shall terminate as of the date such litigation is filed.
+
+4. Redistribution. You may reproduce and distribute copies of the Work or Derivative Works thereof in any medium, with or without modifications, and in Source or Object form, provided that You meet the following conditions:
+
+   1. You must give any other recipients of the Work or Derivative Works a copy of this License; and
+
+   2. You must cause any modified files to carry prominent notices stating that You changed the files; and
+
+   3. You must retain, in the Source form of any Derivative Works that You distribute, all copyright, patent, trademark, and attribution notices from the Source form of the Work, excluding those notices that do not pertain to any part of the Derivative Works; and
+
+   4. If the Work includes a "NOTICE" text file as part of its distribution, then any Derivative Works that You distribute must include a readable copy of the attribution notices contained within such NOTICE file, excluding those notices that do not pertain to any part of the Derivative Works, in at least one of the following places: within a NOTICE text file distributed as part of the Derivative Works; within the Source form or documentation, if provided along with the Derivative Works; or, within a display generated by the Derivative Works, if and wherever such third-party notices normally appear. The contents of the NOTICE file are for informational purposes only and do not modify the License. You may add Your own attribution notices within Derivative Works that You distribute, alongside or as an addendum to the NOTICE text from the Work, provided that such additional attribution notices cannot be construed as modifying the License.
+
+You may add Your own copyright statement to Your modifications and may provide additional or different license terms and conditions for use, reproduction, or distribution of Your modifications, or for any such Derivative Works as a whole, provided Your use, reproduction, and distribution of the Work otherwise complies with the conditions stated in this License.
+
+5. Submission of Contributions. Unless You explicitly state otherwise, any Contribution intentionally submitted for inclusion in the Work by You to the Licensor shall be under the terms and conditions of this License, without any additional terms or conditions. Notwithstanding the above, nothing herein shall supersede or modify the terms of any separate license agreement you may have executed with Licensor regarding such Contributions.
+
+6. Trademarks. This License does not grant permission to use the trade names, trademarks, service marks, or product names of the Licensor, except as required for reasonable and customary use in describing the origin of the Work and reproducing the content of the NOTICE file.
+
+7. Disclaimer of Warranty. Unless required by applicable law or agreed to in writing, Licensor provides the Work (and each Contributor provides its Contributions) on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied, including, without limitation, any warranties or conditions of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A PARTICULAR PURPOSE. You are solely responsible for determining the appropriateness of using or redistributing the Work and assume any risks associated with Your exercise of permissions under this License.
+
+8. Limitation of Liability. In no event and under no legal theory, whether in tort (including negligence), contract, or otherwise, unless required by applicable law (such as deliberate and grossly negligent acts) or agreed to in writing, shall any Contributor be liable to You for damages, including any direct, indirect, special, incidental, or consequential damages of any character arising as a result of this License or out of the use or inability to use the Work (including but not limited to damages for loss of goodwill, work stoppage, computer failure or malfunction, or any and all other commercial damages or losses), even if such Contributor has been advised of the possibility of such damages.
+
+9. Accepting Warranty or Additional Liability. While redistributing the Work or Derivative Works thereof, You may choose to offer, and charge a fee for, acceptance of support, warranty, indemnity, or other liability obligations and/or rights consistent with this License. However, in accepting such obligations, You may act only on Your own behalf and on Your sole responsibility, not on behalf of any other Contributor, and only if You agree to indemnify, defend, and hold each Contributor harmless for any liability incurred by, or claims asserted against, such Contributor by reason of your accepting any such warranty or additional liability.
+
+END OF TERMS AND CONDITIONS</pre>
     <h2>MIT License，KeyKeyWin</h2>
     <pre>Copyright (c) 2026 Keith Li and KeyKeyWin Contributors.
 
