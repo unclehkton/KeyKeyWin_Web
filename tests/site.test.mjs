@@ -191,6 +191,16 @@ test('site publishes usable attribution, 404, CSP and local favicon', async () =
   assert.match(paragraph('<code>data/dictionary/HKVariants.txt</code>'), /三個手寫覆蓋|三個手寫覆寫/);
   assert.match(paragraph('<code>data/dictionary/HKVariants.txt</code>'), /Carbo Kuo \(BYVoid\) 同 OpenCC contributors/);
   assert.match(paragraph('<code>data/dictionary/HKVariants.txt</code>'), /繁簡轉換表唔隨網站發佈/);
+  // The vendored hkscs.rs embeds the WHATWG HKSCS table: the page carries the upstream digest, the
+  // table size and the licence link in one paragraph, and NOTICE.md names the source beside the file.
+  const hkscs = paragraph('<code>index-big5.txt</code></a>');
+  assert.match(hkscs, /08e24270c8e95d998c994c03f907e972480dc01f58743e078654cc466203c8ff/);
+  assert.match(hkscs, /4,795/);
+  assert.ok(hkscs.includes(CC0), 'the HKSCS paragraph does not link the CC0 licence');
+  const notice = await readFile(new URL('../engine/upstream/NOTICE.md', import.meta.url), 'utf8');
+  assert.match(notice, /`hkscs\.rs` embeds[^\n]*`index-big5\.txt`[^\n]*`08e24270c8e95d998c994c03f907e972480dc01f58743e078654cc466203c8ff`/);
+  // The NewYale entry carries the size of the pinned table.
+  assert.match(paragraph('原始 NewYale.cin</a>'), /2,488 個 key[^。]*27,050[^。]*179,651/);
   // Every list item that names a CC BY 4.0 source links the licence text in that item.
   for (const item of attribution.split('<li>').slice(1).map(text => text.slice(0, text.indexOf('</li>')))) {
     if (item.includes('CC BY 4.0')) assert.ok(item.includes(CC_BY), 'an attributed CC BY 4.0 source has no licence link');

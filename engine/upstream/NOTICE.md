@@ -68,6 +68,8 @@ Brotli seam and the wasm ABI, all under `src/`:
 
 `LICENSE.txt` is the upstream MIT licence.
 
+Two vendored files carry data with a source of their own. `hkscs.rs` embeds codepoint tables built from the WHATWG Encoding Standard `index-big5.txt` (CC0-1.0, SHA-256 `08e24270c8e95d998c994c03f907e972480dc01f58743e078654cc466203c8ff`), merged with HKSCS-2004, the Windows CP950 ETen extensions and everyday Hong Kong Cantonese characters; its file header records the source and the digest. `tc2sc.rs` holds only a short hand-written fallback map: the OpenCC dictionaries are read from the lexicon at build time, and the `tc2sc_entries` section is empty in both shipped lexicons. The licence notes for both are on `../../public/attribution.html`.
+
 The lexicon used to build the web dictionary (`KeyKeyLexicon.klm`, 47,537,328 bytes, SHA-256
 `bfa68b2fd5392af780c60e82c3dddc71a4b6a5f06a6d4d1090cedfc663e8d318`) is a build artifact and is
 **not** committed. It is still the v1.0.38 artifact: v1.1.1 and v1.1.3 change engine behaviour, not
