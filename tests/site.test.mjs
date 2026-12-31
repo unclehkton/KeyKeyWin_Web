@@ -30,8 +30,8 @@ test('code input and touch paging have safe defaults', async () => {
   // Both typing fields opt out of autocorrect and autocapitalisation: a browser must not rewrite
   // Cantonese text or replace a romanisation the user typed.
   for (const id of ['editor', 'code'])
-    assert.match(html, new RegExp(`id="${id}"[^>]*autocorrect="off"[^>]*autocapitalize="none"[^>]*autocomplete="off"[^>]*spellcheck="false"`),
-      `#${id} disables autocorrect, autocapitalisation and spellcheck`);
+    assert.match(html, new RegExp(`id="${id}"[^>]*autocomplete="off"[^>]*autocorrect="off"[^>]*autocapitalize="off"[^>]*spellcheck="false"[^>]*data-1p-ignore[^>]*data-lpignore="true"[^>]*data-form-type="other"`),
+      `#${id} disables autofill, autocorrect, autocapitalisation and spellcheck`);
   assert.match(html, /id="previous-page"/);
   assert.match(html, /id="next-page"/);
   // Candidate page and empty results are announced through a polite live region.

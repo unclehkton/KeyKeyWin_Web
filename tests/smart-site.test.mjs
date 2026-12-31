@@ -36,7 +36,7 @@ test('the page offers SmartCantonese first, with its own scheme picker and previ
 
   // The experimental initial abbreviations have their own switch, on by default.
   assert.match(html, /id="abbrev-label"[^>]*hidden/);
-  assert.match(html, /<input id="abbrev" type="checkbox" checked>/);
+  assert.match(html, /<input id="abbrev" type="checkbox" checked[ >]/);
   assert.match(app, /\$\('abbrev-label'\)\.hidden = !\(engine && smart\.supported\)/);
   assert.match(app, /abbrevToggle\.checked = smart\.abbreviations/);
   assert.match(app, /abbrevToggle\.addEventListener\('change', \(\) => \{\s*smart\.setAbbreviations\(abbrevToggle\.checked\);/);

@@ -66,17 +66,17 @@
           <select id="scheme"></select>
         </label>
         <label class="abbrev" id="abbrev-label" for="abbrev" hidden title="用詞語初聲字母簡寫，例如 mgs 出「唔該晒」">簡拼
-          <input id="abbrev" type="checkbox" checked>
+          <input id="abbrev" type="checkbox" checked autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-form-type="other">
         </label>
         <label class="english" id="english-label" for="english" title="用英文串出粵語／繁體字，例如 but 出「但係」；只喺今次開頁有效，預設關">英譯
-          <input id="english" type="checkbox">
+          <input id="english" type="checkbox" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-form-type="other">
         </label>
         <span id="loading" class="subtle" role="status" aria-live="polite">準備載入智慧粵語…</span>
         <button id="smart-retry" type="button" hidden>重試</button>
       </div>
 
       <label for="editor" class="label">打好嘅文字</label>
-      <textarea id="editor" rows="3" placeholder="喺呢度打字，或者用下面嘅輸入碼欄…" autocorrect="off" autocapitalize="none" autocomplete="off" spellcheck="false"></textarea>
+      <textarea id="editor" rows="3" placeholder="喺呢度打字，或者用下面嘅輸入碼欄…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-form-type="other"></textarea>
       <div class="editor-meta">
         <span id="count">0 字</span>
         <span class="subtle">Ctrl+\ 切換輸入法</span>
@@ -90,7 +90,7 @@
 
       <div class="composition" id="composition">
         <label for="code" class="label">目前輸入碼 <span class="subtle">（手機可喺呢度打碼）</span></label>
-        <input id="code" type="text" inputmode="text" autocorrect="off" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="輸入字母揀字">
+        <input id="code" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-form-type="other" placeholder="輸入字母揀字">
         <p id="composed" class="composed" hidden></p>
         <div class="candidate-heading">
           <span class="label">候選字</span>
@@ -113,7 +113,7 @@
         <p class="subtle">網站唔會儲存你打過嘅字或選字紀錄：所有資料只留喺今次開頁嘅記憶，關頁或 reload 即忘，亦冇任何瀏覽器本機儲存。公用電腦都唔會留低痕跡。</p>
         <p class="subtle">今次開頁揀過嘅字，喺同一輸入碼嘅候選次序會排前啲；只有內建碼表（新耶魯、鬆馳耶魯）參與，自訂碼表唔會記錄。「英譯」開關亦只留喺今次開頁嘅記憶，關頁即返預設關。</p>
         <label class="import-label" for="import-cin">匯入自訂 .cin（只喺今次開頁有效）</label>
-        <input id="import-cin" type="file" accept=".cin,text/plain">
+        <input id="import-cin" type="file" accept=".cin,text/plain" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-form-type="other">
         <p id="import-status" role="status" aria-live="polite" class="subtle"></p>
       </div>
     </details>
