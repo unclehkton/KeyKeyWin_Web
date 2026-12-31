@@ -7,7 +7,10 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use crate::cantonese::{CantoneseCandidateChoice, CantoneseScheme, SmartCantoneseComposer};
+use crate::cantonese::{
+    jyutping_toned_to_scheme, lookup_cantonese_readings, CantoneseCandidateChoice, CantoneseScheme,
+    SmartCantoneseComposer,
+};
 use crate::cin::CinTable;
 use crate::klm::LexiconStore;
 use crate::user_db::UserLearningCache;
@@ -187,6 +190,38 @@ impl Engine {
         let text = composer.raw_ascii_text();
         composer.clear();
         text
+    }
+
+    /// Canonical readings for committed text, one `character reading` pair per character, in the
+    /// live scheme. The page shows this after a commit so the user can see how the character they
+    /// just typed is spelled. Characters without a `@CR:` entry (ASCII, punctuation) are skipped.
+    /// At most ten pairs are shown; a longer commit ends with an ellipsis.
+    pub fn reading_hint(&self, text: &str, scheme: CantoneseScheme) -> String {
+        const MAX_PAIRS: usize = 10;
+        let mut parts: Vec<String> = Vec::new();
+        let mut readable = 0usize;
+        for ch in text.chars() {
+            let readings = lookup_cantonese_readings(&self.lexicon, &ch.to_string());
+            if readings.is_empty() {
+                continue;
+            }
+            readable += 1;
+            if parts.len() >= MAX_PAIRS {
+                continue;
+            }
+            let mut shown: Vec<String> = Vec::new();
+            for reading in readings.into_iter().take(2) {
+                let spelling = jyutping_toned_to_scheme(scheme, reading, true);
+                if !shown.contains(&spelling) {
+                    shown.push(spelling);
+                }
+            }
+            parts.push(format!("{ch} {}", shown.join("/")));
+        }
+        if readable > parts.len() {
+            parts.push("…".to_string());
+        }
+        parts.join(" · ")
     }
 
     /// Snapshot after the whole query has been typed.

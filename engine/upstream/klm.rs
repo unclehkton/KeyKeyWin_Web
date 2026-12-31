@@ -472,7 +472,7 @@ impl LexiconStore {
             }
         }
 
-        let mut version = String::from("1.0.38-win11");
+        let mut version = String::from("1.1.3-win11");
         if db.has_table("cooked_information")? {
             if let Ok(mut st) = db.prepare("SELECT value FROM cooked_information WHERE key = 'version' LIMIT 1") {
                 if let Ok(StepResult::Row) = st.step() {
@@ -1466,12 +1466,8 @@ fn read_u64_at(data: &[u8], off: usize) -> Result<u64, String> {
 
 pub fn write_klm_file(path: &Path, input: &KlmBuildInput) -> Result<usize, String> {
     let bytes = build_klm_bytes(input)?;
-    if let Some(parent) = path.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent).map_err(|e| format!("create klm dir failed: {e}"))?;
-        }
-    }
-    fs::write(path, &bytes).map_err(|e| format!("write klm failed: {e}"))?;
+    crate::atomic_io::write_bytes_atomic_ext(path, &bytes, true)
+        .map_err(|e| format!("write klm failed: {e}"))?;
     Ok(bytes.len())
 }
 

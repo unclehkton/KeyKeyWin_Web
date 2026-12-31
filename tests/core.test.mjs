@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseCin, MAX_CANDIDATES_PER_KEY, MAX_CIN_LINES, MAX_CIN_LINE_LENGTH } from '../public/cin.js';
-import { createIndex, lowerBound, pageDirectionForKey, queryCandidates, step } from '../public/core.js';
+import { createIndex, hasPrefix, lowerBound, pageDirectionForKey, queryCandidates, step } from '../public/core.js';
 import { createSessionLearning } from '../public/session.js';
 import {
   interpretCodeInput, createTapGuard, settleDeferredInput,
@@ -59,6 +59,17 @@ test('binary search prefix matches brute force and exact keys come first', () =>
   ]);
   assert.deepEqual(queryCandidates(index, 'ab'), [{ key: 'ab', value: '丙' }, { key: 'abc', value: '丁' }]);
   assert.deepEqual(queryCandidates(index, 'constructor'), [], 'inherited Object properties are not keys');
+});
+
+test('hasPrefix keeps only keys the table can still continue', () => {
+  const index = createIndex({ cheuk: ['桌'], cheung: ['長'], ngo: ['我'] });
+  assert.equal(hasPrefix(index, 'che'), true);
+  assert.equal(hasPrefix(index, 'cheun'), true);
+  assert.equal(hasPrefix(index, 'cheunz'), false);
+  assert.equal(hasPrefix(index, 'ngo'), true);
+  assert.equal(hasPrefix(index, 'ngoh'), false);
+  assert.equal(hasPrefix(index, ''), false);
+  assert.equal(hasPrefix(null, 'a'), false);
 });
 
 test('counts sort within a key, not ahead of an exact key', () => {

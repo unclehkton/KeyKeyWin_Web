@@ -23,7 +23,6 @@ use crate::klm::{LexiconStore, ENGLISH_KEY_PREFIX};
 
 /// Upstream `BLENDED_MAX_KEY_LEN` / `BLENDED_TOKEN_MAX_LEN`.
 const BLENDED_TOKEN_MAX_LEN: usize = 64;
-const CJ_PREFIX_CAP: usize = 6;
 
 const CANGJIE_TABLES: [&str; 2] = ["Generic-cj-cin", "Generic-cj5-hk-cin"];
 
@@ -52,6 +51,14 @@ impl BlendedComposer {
 
     pub fn clear(&mut self) {
         self.keys.clear();
+        self.forget_context();
+    }
+
+    /// Drops the adjacent-commit bigram context without touching the composition. The host calls
+    /// this when it passes a key through to the document (space, arrows, an unrelated shortcut):
+    /// that intervening input ends the adjacency, so the next word must not inherit it.
+    pub fn forget_context(&mut self) {
+        self.last_committed.clear();
     }
 
     pub fn set_abbreviations(&mut self, enable: bool) {
@@ -124,7 +131,12 @@ impl Engine {
                 return String::new();
             }
             return chinese_punctuation(ch)
-                .map(str::to_string)
+                .map(|punct| {
+                    // A direct punctuation commit is an intervening input: it replaces the adjacent
+                    // bigram context instead of leaving the previous word's context alive.
+                    composer.last_committed = punct.to_string();
+                    punct.to_string()
+                })
                 .unwrap_or_default();
         }
         if ch.is_ascii_alphanumeric() || ch.is_ascii_lowercase() || ch.is_ascii_uppercase() {
@@ -160,7 +172,10 @@ impl Engine {
             out.push_str(&composer.keys);
         }
         composer.keys.clear();
-        composer.last_committed = out.clone();
+        // The punctuation is the last thing committed, so it replaces the word context the same
+        // way a direct punctuation commit does. Keeping `out` here would let the next word inherit
+        // a bigram adjacency the user already ended.
+        composer.last_committed = punct.to_string();
         out.push_str(punct);
         out
     }
@@ -186,6 +201,7 @@ impl Engine {
 
         let mut items: Vec<BlendedChoice> = Vec::new();
         let mut text_to_idx: HashMap<String, usize> = HashMap::new();
+        let mut cangjie_exact_count = 0usize;
         let has_wildcard = pat.contains('?') || pat.contains('*');
         let is_zx = pat.starts_with("zx");
         let is_plain_z = pat.starts_with('z') && !is_zx;
@@ -210,14 +226,17 @@ impl Engine {
         } else if !is_plain_z {
             let before = items.len();
             self.push_cangjie_exact(pat, &mut items, &mut text_to_idx, Some(pat));
-            let exact_count = items.len() - before;
+            cangjie_exact_count = items.len() - before;
             // An exact English word outranks Cangjie prefix completions. Without this, `but`
             // would show six `but*` Cangjie codes before 但係. An exact Cangjie code still wins.
-            if exact_count == 0 && (3..=4).contains(&pat.len()) && !en_exact_present {
-                self.push_cangjie_prefix(pat, &mut items, &mut text_to_idx);
+            if cangjie_exact_count == 0 && (3..=4).contains(&pat.len()) && !en_exact_present {
+                self.push_cangjie_prefix(pat, &mut items, &mut text_to_idx, 6);
             }
         }
 
+        // Where the post-Cantonese/English Cangjie tail starts. The bigram boost stops before it,
+        // so a context match can never hoist a completion over 粵語 / 英譯.
+        let mut cangjie_tail_start: Option<usize> = None;
         if pat.bytes().all(|b| b.is_ascii_lowercase()) {
             if en_exact_present {
                 for (text, key_en) in en_hits.iter().filter(|(_, key)| key == pat) {
@@ -266,6 +285,14 @@ impl Engine {
                 });
             }
 
+            // A 3–4-key Cangjie code that already has an exact character still completes into the
+            // longer BIG5-HKSCS codes, but only after Cantonese and English so `tlw` keeps
+            // `#2 銅鑼灣` ahead of `黄`.
+            if !is_zx && !is_plain_z && cangjie_exact_count > 0 && (3..=4).contains(&pat.len()) {
+                cangjie_tail_start = Some(items.len());
+                self.push_cangjie_prefix(pat, &mut items, &mut text_to_idx, 12);
+            }
+
             if pat.len() >= 2 && !text_to_idx.contains_key(pat) {
                 items.push(BlendedChoice {
                     text: pat.to_string(),
@@ -274,7 +301,7 @@ impl Engine {
             }
         }
 
-        self.boost_bigrams(composer, &mut items);
+        self.boost_bigrams(composer, &mut items, cangjie_tail_start);
         items
     }
 
@@ -326,18 +353,23 @@ impl Engine {
         }
     }
 
+    /// Dual-code Cangjie `3..=4`-key prefix collector, shared by the no-exact layer (`max_added`
+    /// 6) and the post-exact tail (`max_added` 12). Mirrors upstream v1.1.3: per-table 4- and
+    /// 5-key buckets capped at 12 each, shortest key first, then generation, then key text.
     fn push_cangjie_prefix(
         &self,
         pat: &str,
         items: &mut Vec<BlendedChoice>,
         seen: &mut HashMap<String, usize>,
+        max_added: usize,
     ) {
         let mut hits: Vec<(usize, u8, String, String, String)> = Vec::new();
         for (gen_rank, id) in CANGJIE_TABLES.iter().enumerate() {
             let Some(cin) = self.cangjie.get(*id) else {
                 continue;
             };
-            let mut table_seen: HashSet<String> = HashSet::new();
+            let mut seen_len4: HashSet<String> = HashSet::new();
+            let mut seen_len5: HashSet<String> = HashSet::new();
             for (key, values) in cin.entries.range(pat.to_string()..) {
                 if !key.starts_with(pat) {
                     break;
@@ -348,15 +380,32 @@ impl Engine {
                 {
                     continue;
                 }
+                let is_len4 = key.len() == 4;
+                let bucket_full = if is_len4 {
+                    seen_len4.len() >= 12
+                } else {
+                    seen_len5.len() >= 12
+                };
+                if bucket_full {
+                    if pat.len() == 4 || (seen_len4.len() >= 12 && seen_len5.len() >= 12) {
+                        break;
+                    }
+                    continue;
+                }
                 let rem: String = key[pat.len()..]
                     .chars()
                     .map(|rad| {
-                        let key = rad.to_string();
-                        cin.keynames.get(&key).cloned().unwrap_or(key)
+                        let symbol = rad.to_string();
+                        cin.keynames.get(&symbol).cloned().unwrap_or(symbol)
                     })
                     .collect();
+                let bucket = if is_len4 {
+                    &mut seen_len4
+                } else {
+                    &mut seen_len5
+                };
                 for value in values {
-                    if is_big5_or_hkscs(value) && table_seen.insert(value.clone()) {
+                    if is_big5_or_hkscs(value) && bucket.insert(value.clone()) {
                         hits.push((
                             key.len(),
                             gen_rank as u8,
@@ -364,8 +413,15 @@ impl Engine {
                             value.clone(),
                             rem.clone(),
                         ));
-                        break;
+                        if bucket.len() >= 12 {
+                            break;
+                        }
                     }
+                }
+                if (pat.len() == 4 && seen_len5.len() >= 12)
+                    || (seen_len4.len() >= 12 && seen_len5.len() >= 12)
+                {
+                    break;
                 }
             }
         }
@@ -376,7 +432,7 @@ impl Engine {
         });
         let mut added = 0usize;
         for (_, _, key, value, rem) in hits {
-            if added >= CJ_PREFIX_CAP {
+            if added >= max_added {
                 break;
             }
             if seen.contains_key(&value) {
@@ -531,15 +587,19 @@ impl Engine {
         out
     }
 
-    fn boost_bigrams(&self, composer: &BlendedComposer, items: &mut [BlendedChoice]) {
-        let Some(en_tail_idx) = items
+    fn boost_bigrams(
+        &self,
+        composer: &BlendedComposer,
+        items: &mut [BlendedChoice],
+        cangjie_tail_start: Option<usize>,
+    ) {
+        let en_tail_idx = items
             .iter()
             .rposition(|item| item.annotation == "EN")
             .filter(|idx| *idx + 1 == items.len())
-        else {
-            return self.boost_bigrams_range(composer, items, items.len());
-        };
-        self.boost_bigrams_range(composer, items, en_tail_idx);
+            .unwrap_or(items.len());
+        let end = cangjie_tail_start.unwrap_or(en_tail_idx).min(en_tail_idx);
+        self.boost_bigrams_range(composer, items, end);
     }
 
     fn boost_bigrams_range(

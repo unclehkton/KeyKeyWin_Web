@@ -93,6 +93,20 @@ test('choosing 混 asks the Worker for blended mode and shows the annotations', 
   assert.equal(harness.lastPost('select').version, reset.seq);
 });
 
+test('a passed-through key ends the 混 bigram adjacency without touching the composition', async () => {
+  const harness = createHarness();
+  await harness.load();
+  harness.ready();
+  const { editor } = harness.elements;
+  editor.focus();
+
+  harness.press(editor, 'ArrowLeft');
+  const passthrough = harness.lastPost('passthrough');
+  assert.equal(passthrough.type, 'passthrough');
+  assert.ok(Number.isSafeInteger(passthrough.seq), 'the Worker receives an ordered message');
+  assert.equal(harness.candidateButtons().length, 0, 'the page stays usable after a passed-through key');
+});
+
 test('the 英譯 switch reaches the Worker and pagehide turns it off again', async () => {
   const harness = createHarness();
   await harness.load();
@@ -132,14 +146,17 @@ test('the table modes read the published English map only while the switch is on
     assert.equal(harness.elements.schemeLabel.hidden, true, 'the table mode hides the scheme picker');
     assert.equal(harness.elements.englishLabel.hidden, false, 'the table mode offers 英譯');
 
-    harness.typeCode('forget');
-    assert.equal(harness.candidateButtons().length, 0, 'no translation before the switch');
+    harness.typeCode('but');
+    const before = harness.candidateButtons().map(button => button.textContent);
+    assert.ok(before.length > 0, 'the table candidates are still offered');
+    assert.ok(!before.some(value => value.includes('英譯')), 'no translation before the switch');
 
     english.checked = true;
     harness.dispatch(english, 'change');
     await tick();
     await tick();
     assert.equal(harness.lastPost('english'), null, 'the table mode does not drive the Worker switch');
+    harness.typeCode('forget');
     const values = harness.candidateButtons().map(button => button.textContent);
     assert.ok(values.includes('1唔記得forget · 英譯'), values.join(','));
     assert.ok(values.includes('2忘記forget · 英譯'), values.join(','));

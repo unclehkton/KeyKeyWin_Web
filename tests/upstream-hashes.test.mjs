@@ -9,7 +9,7 @@ import { readdir, readFile } from 'node:fs/promises';
 
 const UPSTREAM = new URL('../engine/upstream/', import.meta.url);
 const NOTICE = new URL('NOTICE.md', UPSTREAM);
-const VENDORED = ['cantonese.rs', 'klm.rs', 'cin.rs', 'tc2sc.rs', 'hkscs.rs', 'viterbi.rs', 'mandarin.rs'];
+const VENDORED = ['cantonese.rs', 'klm.rs', 'cin.rs', 'tc2sc.rs', 'hkscs.rs', 'atomic_io.rs', 'viterbi.rs', 'mandarin.rs'];
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -19,9 +19,9 @@ async function noticeTable() {
     .map(match => ({ file: match[1], release: match[2], sha256: match[3] }));
 }
 
-test('the seven vendored upstream files match the SHA-256 table in NOTICE.md', async () => {
+test('the vendored upstream files match the SHA-256 table in NOTICE.md', async () => {
   const table = await noticeTable();
-  assert.deepEqual(table.map(row => row.file), VENDORED, 'NOTICE.md must list exactly the seven vendored files');
+  assert.deepEqual(table.map(row => row.file), VENDORED, 'NOTICE.md must list exactly the vendored files');
 
   const present = (await readdir(UPSTREAM)).filter(name => name.endsWith('.rs')).sort();
   assert.deepEqual(present, [...VENDORED].sort(), 'engine/upstream holds a file that NOTICE.md does not list, or is missing one');

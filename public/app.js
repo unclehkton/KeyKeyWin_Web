@@ -1,5 +1,5 @@
 import { loadCinFile } from './import.js';
-import { createIndex, pageDirectionForKey, queryCandidates, step } from './core.js';
+import { createIndex, hasPrefix, pageDirectionForKey, queryCandidates, step } from './core.js';
 import { createSessionLearning } from './session.js';
 import { createSmartClient, SMART_SCHEMES } from './smart.js';
 import {
@@ -17,6 +17,7 @@ const $ = id => document.getElementById(id);
 const editor = $('editor');
 const code = $('code');
 const candidatesElement = $('candidates');
+const readingElement = $('reading');
 // Session-only minor learning: counts live in this page's memory and reset on reload.
 // Nothing is stored on the device, so a shared computer keeps no trace.
 const learning = createSessionLearning();
@@ -103,6 +104,9 @@ const SMART_STATUS = {
   cangjie: '下載混模式碼表…',
 };
 let smartState = { text: '', preedit: '', incomplete: false, candidates: [], annotations: [], seq: null };
+// The readings of the text the user just committed, in the live scheme. Derived from the commit,
+// never stored: a new composition, a mode switch, a clear or pagehide drops it.
+let readingHint = '';
 // The candidate list as it is actually painted: the snapshot sequence it came from and the full
 // list. A Worker reply can land while a finger holds a button, updating smartState without a
 // render; a click or digit must then refer to what the user can see, not to the newer unseen list.
@@ -172,6 +176,7 @@ function reportSmartFailure(reason) {
   if (pageHidden) return;
   if (engineMode(mode)) {
     state = { composition: '', page: 0 };
+    readingHint = '';
     afterCommit = [];
     pendingCommit = null;
     pendingSelect = null;
@@ -192,6 +197,7 @@ function retrySmart() {
   smartFailed = null;
   smartState = { text: '', preedit: '', incomplete: false, candidates: [], annotations: [], seq: null };
   state = { composition: '', page: 0 };
+  readingHint = '';
   afterCommit = [];
   pendingCommit = null;
   pendingSelect = null;
@@ -361,6 +367,28 @@ function tableCandidates(value) {
   // Prefix matches stay behind them: they are guesses, not a translation of what was typed.
   return [...exact, ...base, ...prefix];
 }
+
+// A table composition may only grow into an entry the table still has. With the opt-in 英譯
+// layer on, any lowercase spelling can still commit as English (the list ends with the raw token),
+// so nothing is dead then. Rejecting otherwise keeps the valid prefix and its candidates on screen
+// instead of letting one typo bury them behind a dead code.
+function tableAccepts(prefix) {
+  if (hasPrefix(index, prefix)) return true;
+  // Only the two built-in table modes carry the published English layer.
+  if (!englishOn || (mode !== 'newyale' && mode !== 'relaxhk')) return false;
+  return /^[a-z]+$/.test(prefix);
+}
+
+// The table modes already know the code that produced the chosen candidate: the full key, not
+// just the letters typed so far. Show it with the mode's own scheme so the next spelling is exact.
+function tableReading(candidate) {
+  if (!candidate || candidate.english) return '';
+  const value = String(candidate.value ?? '');
+  const key = String(candidate.key ?? '');
+  if (!value || !/^[a-z]+$/.test(key)) return '';
+  const scheme = mode === 'newyale' ? '新耶魯' : mode === 'relaxhk' ? '鬆馳耶魯' : '';
+  return `${value} ${key}${scheme ? `（${scheme}）` : ''}`;
+}
 function candidates() {
   if (engineMode(mode))
     return smartState.candidates.map((value, position) => ({
@@ -391,6 +419,7 @@ function applySmartState(message) {
   // (a newer operation already overtook it), then release only the text queued behind that
   // commit; anything waiting for a later commit stays queued.
   if (message.commit) insertCommitted(message.commit);
+  if (message.commit) readingHint = message.commitReading ?? '';
   if (message.seq !== undefined && lastKeySeq !== null && message.seq >= lastKeySeq) lastKeySeq = null;
   if (message.seq !== undefined) {
     if (pendingCommit !== null && message.seq >= pendingCommit) {
@@ -452,6 +481,9 @@ function render() {
   // A hidden page stays blank; pageshow renders it again once it is visible.
   if (pageHidden) return;
   smartRenderPending = false;
+  // The hint belongs to the last commit. Once a new composition starts it is stale, so it goes
+  // away without touching the candidate list or the field.
+  if (state.composition) readingHint = '';
   // Record the list this paint shows. A later snapshot may update smartState without a render
   // (a finger still holds a button), and digits must still act on the visible list.
   rendered = engineMode(mode)
@@ -503,6 +535,8 @@ function render() {
     candidatesElement.append(button);
   });
   if (focusedId) buttons.find(button => button.dataset.candidateId === focusedId)?.focus();
+  readingElement.hidden = !readingHint;
+  readingElement.textContent = readingHint ? `讀音：${readingHint}` : '';
   // The SmartCantonese sentence preview: the composer's current decode, shown next to the
   // romanisation it came from.
   const composed = $('composed');
@@ -558,11 +592,15 @@ function choose(candidate) {
     if (spent) armSpentField(spent);
     consumeCodeField();
     flushSmartRender();
+    // A mouse click leaves the button focused; the button is about to be replaced by the reply.
+    // Put the caret back where the user was typing so the next word needs no extra click.
+    lastInput.focus();
     return;
   }
   if (!state.composition) { consumeCodeField(); return; }
   if (!candidate.english) learning.record(mode, candidate.key, candidate.value);
   insert(candidate.value);
+  readingHint = tableReading(candidate);
   state = { composition: '', page: 0 };
   consumeCodeField(); // The click spends the composition; a late commit must not revive it.
   render();
@@ -571,12 +609,16 @@ function choose(candidate) {
 function dispatch(event) {
   if (engineMode(mode)) return dispatchSmart(event);
   if (!index) return false; // Until loading succeeds, the editor is a normal textarea.
+  // Letters only build a code the table can still resolve. A dead extension is consumed without
+  // changing the composition, so the candidates for the valid prefix stay visible.
+  if (event.type === 'letter' && !tableAccepts(state.composition + event.value)) return true;
   const result = step(state, event, tableCandidates);
   if (!result.handled) return false;
   state = result.state;
   if (result.action) {
     if (!result.action.english) learning.record(mode, result.action.key, result.action.value);
     insert(result.action.value);
+    readingHint = tableReading(result.action);
   }
   render();
   return true;
@@ -726,6 +768,7 @@ async function switchMode(id) {
   const generation = pageGeneration;
   mode = id;
   state = { composition: '', page: 0 };
+  readingHint = '';
   afterCommit = []; // A commit that belonged to the mode being left must not land in this one.
   pendingCommit = null;
   lastKeySeq = null;
@@ -788,6 +831,7 @@ function handleKeys(event) {
   const inCode = event.target === code;
   if (engineMode(mode)) {
     if (handleSmartKeys(event, inCode)) event.preventDefault();
+    else if (!inCode) smart.passthrough();
     return;
   }
   if (!index && event.target === editor) return;
@@ -838,6 +882,7 @@ schemeSelect.addEventListener('change', event => {
   clearSpentField();
   state = { composition: '', page: 0 };
   smartState = { text: '', preedit: '', incomplete: false, candidates: [], annotations: [], seq: null };
+  readingHint = '';
   smart.setScheme(event.target.value);
   consumeCodeField();
   render();
@@ -1036,6 +1081,15 @@ function updateCode() {
   // very call is settling the input that tap held back.
   const pending = !settling && gesture.pending;
   const action = interpretCodeInput(state, code.value, ime.composing, pending);
+  // The phone's field is the other way a code grows. Reject a dead extension there too, and put
+  // the last valid prefix back in the field, so a typo cannot bury the candidates behind a code
+  // the table cannot resolve.
+  if ((action.kind === 'compose' || action.kind === 'update')
+      && action.composition.length > state.composition.length
+      && !tableAccepts(action.composition)) {
+    code.value = state.composition;
+    return;
+  }
   if (action.kind === 'compose') {
     // Composition keeps the field's own text; only state and candidates follow it.
     state = { composition: action.composition, page: 0 };
@@ -1097,6 +1151,7 @@ $('clear').addEventListener('click', () => {
   editor.value = '';
   state = { composition: '', page: 0 };
   smartState = { text: '', preedit: '', incomplete: false, candidates: [], annotations: [], seq: null };
+  readingHint = '';
   afterCommit = [];
   pendingCommit = null;
   pendingSelect = null;
@@ -1252,6 +1307,7 @@ function forgetPageState() {
   code.value = '';
   state = { composition: '', page: 0 };
   smartState = { text: '', preedit: '', incomplete: false, candidates: [], annotations: [], seq: null };
+  readingHint = '';
   rendered = { version: null, candidates: [] };
   afterCommit = [];
   pendingCommit = null;
@@ -1284,6 +1340,8 @@ function forgetPageState() {
   // line is blanked too: pageshow sets it again for whatever the restored page actually waits on.
   pageHidden = true;
   candidatesElement.replaceChildren();
+  readingElement.hidden = true;
+  readingElement.textContent = '';
   lastAnnouncement = '';
   $('candidate-status').textContent = '';
   $('loading').textContent = '';

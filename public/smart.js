@@ -209,6 +209,12 @@ export function createSmartClient(options = {}) {
       return post({ type: 'key', cp: char.codePointAt(0) });
     },
     backspace() { post({ type: 'backspace' }); },
+    // A key the page did not consume (space, arrows) was inserted by the browser or moved the
+    // caret. It ends the adjacency for the 混 bigram boost; the composition itself is kept.
+    passthrough() {
+      if (!modeReady) return;
+      post({ type: 'passthrough' });
+    },
     clear() {
       epoch += 1; // Anything still in flight belongs to the composition being dropped.
       post({ type: 'clear' });

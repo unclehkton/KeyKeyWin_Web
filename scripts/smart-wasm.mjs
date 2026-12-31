@@ -163,6 +163,17 @@ export class SmartEngine {
     this.exports.kk_commit_clear();
     return text;
   }
+
+  /** Formats committed text's `@CR:` readings in `schemeId` (a [`SCHEMES`] index). */
+  readingHint(text, schemeId = SCHEMES.indexOf('newyale')) {
+    const encoded = Buffer.from(text, 'utf8');
+    const ptr = this.exports.kk_alloc(encoded.length);
+    this.#view().set(encoded, ptr);
+    const rc = this.exports.kk_reading_hint(ptr, encoded.length, schemeId);
+    this.exports.kk_dealloc(ptr, encoded.length);
+    if (rc !== 0) throw new Error(`kk_reading_hint failed (${rc}): ${this.error()}`);
+    return this.#readText(this.exports.kk_reading_hint_len, this.exports.kk_reading_hint_copy);
+  }
 }
 
 export async function loadEngine({ wasm, lexicon }) {

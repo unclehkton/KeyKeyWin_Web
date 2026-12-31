@@ -21,6 +21,18 @@ export function pageDirectionForKey(key) {
   return 0;
 }
 
+// A live table composition may only grow by a letter that some entry still continues. Without
+// this, one typo leaves a dead code that swallows every later keystroke and hides the candidates
+// for the part the user typed correctly. Mirrors upstream v1.1.1's dead-key guard for
+// `ComposeWhileTyping` `.cin` tables; the app caller separately allows an English spelling while
+// the opt-in 英譯 layer is on.
+export function hasPrefix(index, prefix) {
+  if (!index || !prefix) return false;
+  const at = lowerBound(index.sorted, prefix);
+  const key = index.sorted[at];
+  return key !== undefined && key.startsWith(prefix);
+}
+
 export function queryCandidates(index, prefix, counts = Object.create(null)) {
   if (!prefix) return [];
   const results = [];

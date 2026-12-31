@@ -2,12 +2,14 @@
 //!
 //! The decoding modules (`cantonese`, `viterbi`, `klm`, `mandarin`, `cin`, `tc2sc`, `hkscs`) are the
 //! **unmodified** upstream files from `keithligh/KeyKeyWin`, pulled in by `#[path]`. `cantonese`,
-//! `klm`, `cin`, `tc2sc` and `hkscs` track release v1.0.38 (commit `d3585e4`); `viterbi` and
+//! `klm`, `cin`, `tc2sc` and `hkscs` track release v1.1.3 (commit `d83420c`); `viterbi` and
 //! `mandarin` are pinned at release v1.0.25 (commit `1730277`). Upstream changed those two files
 //! after v1.0.25 only for the Shift-toggle raw-ASCII rescue and Hanyu Pinyin key prefixes, paths
 //! this build does not ship; syncing `mandarin` would also require the new `pinyin` module and the
-//! `@P:` tables that the web lexicon excludes. Only the Windows-bound seams are replaced, plus the
-//! new driver, the 混 driver, the Brotli seam and the wasm ABI:
+//! `@P:` tables that the web lexicon excludes. `atomic_io` is upstream's v1.1.3 build-time writer,
+//! vendored unchanged so the v1.1.3 `klm` copy compiles; the wasm build never calls it. Only the
+//! Windows-bound seams are replaced, plus the new driver, the 混 driver, the Brotli seam and the
+//! wasm ABI:
 //!
 //! * [`win_ffi`] — a substitute for the `winsqlite3` + Win32 memory-mapping layer. The web build
 //!   never touches it: the lexicon is handed in as an owned byte buffer
@@ -22,6 +24,9 @@
 pub mod win_ffi;
 
 pub mod user_db;
+
+#[path = "../upstream/atomic_io.rs"]
+pub mod atomic_io;
 
 #[path = "../upstream/klm.rs"]
 pub mod klm;

@@ -62,6 +62,13 @@ test('the worker loads the two artifacts once and then echoes the request tags',
   assert.equal(last.seq, 7);
   assert.equal(last.text, '你好');
 
+  // A commit snapshot carries the readings of what it committed, in the composer's live scheme.
+  globalThis.self.onmessage({ data: { type: 'commit', raw: false, epoch: 42, seq: 8 } });
+  const committed = messages.filter(message => message.type === 'state').at(-1);
+  assert.equal(committed.commit, '你好');
+  assert.equal(committed.commitReading, '你 nei5 · 好 hou2/hou3');
+  assert.equal(committed.seq, 8);
+
   globalThis.self.onmessage({ data: { type: 'key', cp: 'x'.codePointAt(0) } });
   assert.equal(messages.filter(message => message.type === 'state').at(-1).epoch, undefined,
     'an epoch-less request echoes no epoch');

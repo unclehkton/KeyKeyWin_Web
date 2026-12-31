@@ -9,7 +9,7 @@
 ### [立即試用 · keykeyweb.pages.dev →](https://keykeyweb.pages.dev/)
 
 [![MIT](https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square)](./LICENSE)
-[![上游 v1.0.38](https://img.shields.io/badge/upstream-v1.0.38-4D6BFE?style=flat-square)](https://github.com/keithligh/KeyKeyWin/releases/tag/v1.0.38)
+[![上游 v1.1.3](https://img.shields.io/badge/upstream-v1.1.3-4D6BFE?style=flat-square)](https://github.com/keithligh/KeyKeyWin/releases/tag/v1.1.3)
 [![免安裝](https://img.shields.io/badge/install-none-brightgreen?style=flat-square)](https://keykeyweb.pages.dev/)
 [![全本地](https://img.shields.io/badge/privacy-local--only-success?style=flat-square)](https://keykeyweb.pages.dev/)
 [![零儲存](https://img.shields.io/badge/storage-zero-informational?style=flat-square)](https://keykeyweb.pages.dev/)
@@ -97,9 +97,13 @@ KeyKey 網頁版想守住「我手寫我口」：打開瀏覽器，打粵拼，�
 
 ### 混：倉頡＋粵語＋英譯
 
-混模式跟足上游 KeyKeyWin v1.0.38 嘅 BlendedMixed 規則：同一個輸入碼會先試倉頡，再試粵語拼音同簡拼，最後試英文。倉頡有字時鎖定倉頡候選，唔會俾拼音蓋過；`zx` 開頭嘅碼只查倉頡，其餘 `z` 開頭嘅碼留返俾粵拼。電郵、網址、數字可以連續打，唔會中途轉字。
+混模式跟足上游 KeyKeyWin v1.1.3 嘅 BlendedMixed 規則：同一個輸入碼會先試倉頡，再試粵語拼音同簡拼，最後試英文。倉頡有字時鎖定倉頡候選，唔會俾拼音蓋過；`zx` 開頭嘅碼只查倉頡，其餘 `z` 開頭嘅碼留返俾粵拼。電郵、網址、數字可以連續打，唔會中途轉字。打咗 3–4 碼倉頡而已經有精準字時，候選會喺粵語同英譯之後、`EN` 之前補上更長碼嘅 BIG5-HKSCS 前綴候選，方便你睇埋同一個字根開頭嘅其他字。
 
 想用英文串出粵語？開「英譯」開關（預設關，只喺今次開頁有效），`but` 會出「但係」、`forget` 會出「忘記」；英譯候選會標「英譯」，唔會混入選字學習。混模式嘅碼表（倉頡 3 代同 5 代）另外一個檔案，第一次切去混先下載。
+
+### 打完即刻睇讀音
+
+揀完字之後，候選區下面會顯示啱啱打咗嘅字嘅正確粵語拼音，跟住目前拼音方案（智慧粵語預設新耶魯；混模式跟上方方案）。新耶魯同鬆馳耶魯會顯示該碼表入面完整嘅輸入碼，咁你下次就知要打足邊幾個字母。讀音提示只係由今次嘅選字計出嚟，唔會儲存，關頁或 reload 即忘。
 
 ### 新耶魯：貼近香港日常嘅單字碼表
 
@@ -108,6 +112,8 @@ KeyKey 網頁版想守住「我手寫我口」：打開瀏覽器，打粵拼，�
 ### 鬆馳耶魯：容許常見懶音拼法
 
 鬆馳耶魯由 Keith Li 整理，接受多種常見廣東話懶音變體。打慣寬鬆拼法嘅話，唔使刻意矯正讀音。
+
+兩個內建查表模式都會喺未有精準字時顯示更長碼嘅前綴候選（例如 `cheun` 已經見到 `cheung` 嘅「長」），打錯一個接唔到任何字嘅字母就會即時忽略，原本嘅輸入碼同候選唔會消失。
 
 ### 自訂 `.cin`：你嘅碼表，即匯即用
 
@@ -165,7 +171,7 @@ KeyKey 網頁輸入法建基於 [keithligh/KeyKeyWin](https://github.com/keithli
 
 | 項目 | 資料 |
 | :--- | :--- |
-| 參照版本 | KeyKeyWin `v1.0.38`（2026-12-26 release，commit [`d3585e4`](https://github.com/keithligh/KeyKeyWin/commit/d3585e40360c02638fc542a67825baf3d4467f0b)） |
+| 參照版本 | KeyKeyWin `v1.1.3`（2026-12-30 release，commit [`d83420c`](https://github.com/keithligh/KeyKeyWin/commit/d83420cecfd311a9c37d25d1de03665013eae2b3)） |
 | 桌面版 | [KeyKeyWin for Windows 11](https://github.com/keithligh/KeyKeyWin)（Windows 系統輸入法） |
 | macOS 版 | [KeyKeyMac](https://github.com/keithligh/KeyKeyMac)（macOS 原生輸入法） |
 | 授權 | 上游程式碼、碼表同詞庫採 MIT（© Keith Li）；新耶魯改編資料同部分語料另有 CC BY 4.0／CC0 鳴謝 |
@@ -197,7 +203,7 @@ node scripts/check-size.mjs
 
 想由上游 release 重新建置 `public/data/` 嘅詞庫、混模式倉頡碼表、英譯對照同 wasm：
 
-1. 由上游 `KeyKeyWin-Portable-1.0.38-win11.zip` 抽出 `KeyKeyLexicon.klm`（47,537,328 bytes），放去 `data-src/`。
+1. 由上游 `KeyKeyWin-Portable-1.0.38-win11.zip` 抽出 `KeyKeyLexicon.klm`（47,537,328 bytes），放去 `data-src/`。上游 v1.1.1 同 v1.1.3 只改引擎行為，冇重新煮呢個詞庫，所以網頁詞庫仍然用 v1.0.38 嘅資料檔；引擎程式碼已經同步到 v1.1.3。
 2. 裝好 Rust toolchain 同 `wasm32-unknown-unknown` target，再行：
 
 ```sh
@@ -221,13 +227,13 @@ node scripts/build-lexicon.mjs
 >
 > *KeyKeyWin created by Keith Li, follow me on [LinkedIn](https://www.linkedin.com/in/keithlihk/) or [keithli.com](https://keithli.com).*
 
-> KeyKeyWin 以 MIT 開源授權釋出，衷心期望它能陪伴用家與開發者走過未來二十年甚至更長的日子。誠摯歡迎各位開發者研究、改編或 Fork 本專案。若你以此為基礎建立分支或衍生作品，除了依 MIT 條款保留 [LICENSE.txt](https://github.com/keithligh/KeyKeyWin/blob/d3585e40360c02638fc542a67825baf3d4467f0b/LICENSE.txt) 外，若能一併保留上述原作者署名，將非常感激。
+> KeyKeyWin 以 MIT 開源授權釋出，衷心期望它能陪伴用家與開發者走過未來二十年甚至更長的日子。誠摯歡迎各位開發者研究、改編或 Fork 本專案。若你以此為基礎建立分支或衍生作品，除了依 MIT 條款保留 [LICENSE.txt](https://github.com/keithligh/KeyKeyWin/blob/d83420cecfd311a9c37d25d1de03665013eae2b3/LICENSE.txt) 外，若能一併保留上述原作者署名，將非常感激。
 
 ### 本網頁版
 
 本網頁版嘅 repo 叫 `KeyKeyWin_Web`，本身以 MIT 授權釋出；授權全文見 repo 根目錄嘅 [LICENSE](./LICENSE)。呢個 LICENSE 保留咗上游 Keith Li 嘅版權行，亦加咗本網頁版嘅版權行。
 
-上游嘅授權條款：所有 KeyKeyWin 原始碼均以 MIT 授權釋出，所有編譯詞庫均嚴格採用相容的寬鬆授權純文字資料集（MIT、CC0-1.0、CC-BY-4.0、Apache-2.0；零 BSD-3-Clause）；完整上游出處與 SHA-256 校驗紀錄請參閱上游 [THIRD_PARTY_NOTICES.md](https://github.com/keithligh/KeyKeyWin/blob/d3585e40360c02638fc542a67825baf3d4467f0b/THIRD_PARTY_NOTICES.md)。
+上游嘅授權條款：所有 KeyKeyWin 原始碼均以 MIT 授權釋出，所有編譯詞庫均嚴格採用相容的寬鬆授權純文字資料集（MIT、CC0-1.0、CC-BY-4.0、Apache-2.0；零 BSD-3-Clause）；完整上游出處與 SHA-256 校驗紀錄請參閱上游 [THIRD_PARTY_NOTICES.md](https://github.com/keithligh/KeyKeyWin/blob/d83420cecfd311a9c37d25d1de03665013eae2b3/THIRD_PARTY_NOTICES.md)。
 
 本網頁版嘅上游程式碼、碼表同詞庫採 MIT（© Keith Li）；新耶魯改編資料同部分語料另有 CC BY 4.0／CC0 鳴謝。完整版本、SHA-256 同授權全文見[授權與鳴謝](https://keykeyweb.pages.dev/attribution.html)。
 

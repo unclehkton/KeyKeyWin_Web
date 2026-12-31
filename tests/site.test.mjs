@@ -42,7 +42,7 @@ test('code input and touch paging have safe defaults', async () => {
   assert.match(app, /file\.arrayBuffer|loadCinFile\(file\)/);
   // ArrowUp/ArrowDown share the candidate pager through one helper in both modes; a key that
   // returns false from the handler leaves the browser's own caret movement in place.
-  assert.match(app, /import \{ createIndex, pageDirectionForKey, queryCandidates, step \} from '\.\/core\.js'/);
+  assert.match(app, /import \{ createIndex, hasPrefix, pageDirectionForKey, queryCandidates, step \} from '\.\/core\.js'/);
   assert.match(app, /const pagerKey = pageDirectionForKey\(event\.key\) !== 0;/);
   assert.equal((app.match(/const pageDirection = pageDirectionForKey\(event\.key\);/g) ?? []).length, 2);
   assert.match(app, /if \(handleSmartKeys\(event, inCode\)\) event\.preventDefault\(\);/);

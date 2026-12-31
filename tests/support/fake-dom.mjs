@@ -234,6 +234,8 @@ export function createHarness() {
   const editor = element('editor', 'textarea');
   const count = element('count', 'span');
   const candidates = element('candidates');
+  const reading = element('reading', 'p');
+  reading.hidden = true;
   const composed = element('composed', 'p');
   const page = element('page', 'span');
   const previous = element('previous-page', 'button');
@@ -289,7 +291,7 @@ export function createHarness() {
   const harness = {
     document,
     window,
-    elements: { editor, code, candidates, modes, scheme, schemeLabel, abbrev, abbrevLabel, english, englishLabel, loading, smartRetry, composed, page, previous, next, status, codeComposition: composition, copy, clear, feedback, importCin, importStatus, count },
+    elements: { editor, code, candidates, reading, modes, scheme, schemeLabel, abbrev, abbrevLabel, english, englishLabel, loading, smartRetry, composed, page, previous, next, status, codeComposition: composition, copy, clear, feedback, importCin, importStatus, count },
     worker: null,
     async load() {
       globalThis.document = document;

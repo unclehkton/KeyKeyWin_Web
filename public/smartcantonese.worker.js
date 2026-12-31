@@ -23,8 +23,13 @@
 //                                         switch the experimental initial abbreviations; the
 //                                         current composition is re-decoded at once
 //   { type: 'clear', epoch, seq }          drop the composition
+//   { type: 'passthrough', epoch, seq }    a key reached the document; drop the adjacent bigram
+//                                          context but keep the composition
 //   { type: 'forget', epoch, seq }         drop the composition and every learned choice; the
 //                                          page is leaving, so the kept Worker must hold no trace
+//
+// A snapshot that carries a commit also carries `commitReading`: the committed characters'
+// canonical readings in the live scheme, for the page's post-commit hint.
 //
 // Worker -> main:
 //   { type: 'status', phase }         fetch | download | compile | decompress
@@ -73,6 +78,7 @@ let pendingReset = null;
 let lastStateSeq;
 
 const decoder = new TextDecoder();
+const encoder = new TextEncoder();
 const send = message => self.postMessage(message);
 const bytes = () => new Uint8Array(memory.buffer);
 
@@ -107,6 +113,19 @@ function takeCommit() {
   return text;
 }
 
+// The readings of the text just committed, in the scheme the composer is using. Derived from the
+// commit only; the engine keeps no reading for the next one.
+function commitReading(commit) {
+  if (!commit) return '';
+  const encoded = encoder.encode(commit);
+  const ptr = wasm.kk_alloc(encoded.length);
+  bytes().set(encoded, ptr);
+  const rc = wasm.kk_reading_hint(ptr, encoded.length, scheme);
+  wasm.kk_dealloc(ptr, encoded.length);
+  if (rc !== 0) return '';
+  return readString(wasm.kk_reading_hint_len, wasm.kk_reading_hint_copy);
+}
+
 function snapshot(commit, epoch, seq) {
   lastStateSeq = seq;
   return {
@@ -122,6 +141,7 @@ function snapshot(commit, epoch, seq) {
     mode,
     english,
     commit: commit ?? '',
+    commitReading: commitReading(commit ?? ''),
   };
 }
 
@@ -338,6 +358,11 @@ self.onmessage = event => {
         if (message.raw) wasm.kk_commit_raw();
         else wasm.kk_commit_composed();
         send(snapshot(takeCommit(), epoch, seq));
+        return;
+      case 'passthrough':
+        // The page passed a key through to the document. The composition stays, but the previous
+        // commit is no longer adjacent, so 混 must not use its bigram context for the next word.
+        if (typeof wasm.kk_forget_context === 'function') wasm.kk_forget_context();
         return;
       case 'clear':
         wasm.kk_clear();

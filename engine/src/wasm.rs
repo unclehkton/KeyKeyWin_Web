@@ -44,6 +44,9 @@ struct State {
     english: bool,
     /// Text to insert into the host document (buffer overflow, or an auto-commit).
     pending_commit: String,
+    /// Canonical readings of the last committed text, formatted in the live scheme. Derived from
+    /// the user's commit for immediate display, and dropped with the rest of the page state.
+    reading_hint: String,
     last_error: String,
 }
 
@@ -57,6 +60,7 @@ static STATE: Mutex<State> = Mutex::new(State {
     abbreviations: false,
     english: false,
     pending_commit: String::new(),
+    reading_hint: String::new(),
     last_error: String::new(),
 });
 
@@ -121,6 +125,7 @@ pub extern "C" fn kk_load_brotli(ptr: *const u8, len: usize) -> i32 {
             state.abbreviations = false;
             state.english = false;
             state.pending_commit.clear();
+            state.reading_hint.clear();
             state.last_error.clear();
             0
         }
@@ -146,6 +151,7 @@ pub extern "C" fn kk_set_mode(mode: u32) -> i32 {
     state.choices.clear();
     state.choices_stale = true;
     state.pending_commit.clear();
+    state.reading_hint.clear();
     0
 }
 
@@ -223,6 +229,7 @@ pub extern "C" fn kk_reset(scheme: u32) -> i32 {
     state.choices.clear();
     state.choices_stale = true;
     state.pending_commit.clear();
+    state.reading_hint.clear();
     0
 }
 
@@ -275,6 +282,7 @@ pub extern "C" fn kk_load_raw(ptr: *const u8, len: usize) -> i32 {
             state.abbreviations = false;
             state.english = false;
             state.pending_commit.clear();
+            state.reading_hint.clear();
             state.last_error.clear();
             0
         }
@@ -295,6 +303,7 @@ pub extern "C" fn kk_clear() -> i32 {
         choices,
         choices_stale,
         pending_commit,
+        reading_hint,
         ..
     } = &mut *state;
     if let Some(composer) = composer.as_mut() {
@@ -306,6 +315,19 @@ pub extern "C" fn kk_clear() -> i32 {
     choices.clear();
     *choices_stale = true;
     pending_commit.clear();
+    reading_hint.clear();
+    0
+}
+
+/// Forgets the adjacent-commit bigram context while keeping the live composition. A key the page
+/// passes through to the document (space, an arrow, an unrelated shortcut) ends the adjacency, so
+/// the next 混 word must not inherit it. No-op outside 混. Returns 0.
+#[no_mangle]
+pub extern "C" fn kk_forget_context() -> i32 {
+    let mut state = STATE.lock().unwrap();
+    if let Some(blended) = state.blended.as_mut() {
+        blended.forget_context();
+    }
     0
 }
 
@@ -324,6 +346,7 @@ pub extern "C" fn kk_forget() -> i32 {
         choices_stale,
         english,
         pending_commit,
+        reading_hint,
         ..
     } = &mut *state;
     if let Some(engine) = engine.as_mut() {
@@ -339,6 +362,7 @@ pub extern "C" fn kk_forget() -> i32 {
     choices.clear();
     *choices_stale = true;
     pending_commit.clear();
+    reading_hint.clear();
     0
 }
 
@@ -768,6 +792,43 @@ pub extern "C" fn kk_commit(ptr: *mut u8, cap: usize) -> usize {
 #[no_mangle]
 pub extern "C" fn kk_commit_clear() {
     STATE.lock().unwrap().pending_commit.clear();
+}
+
+/// Formats the readings of the text the host just committed, in the scheme id's spelling, and
+/// stores the hint for [`kk_reading_hint_len`] / [`kk_reading_hint_copy`]. `text` is UTF-8.
+/// Returns 0 on success, negative when no engine is loaded.
+#[no_mangle]
+pub extern "C" fn kk_reading_hint(ptr: *const u8, len: usize, scheme: u32) -> i32 {
+    let mut state = STATE.lock().unwrap();
+    if ptr.is_null() || len == 0 {
+        state.reading_hint.clear();
+        return 0;
+    }
+    let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        state.reading_hint.clear();
+        return 0;
+    };
+    let hint = {
+        let Some(engine) = state.engine.as_ref() else {
+            return ERR_NO_ENGINE;
+        };
+        engine.reading_hint(text, scheme_from_id(scheme))
+    };
+    state.reading_hint = hint;
+    0
+}
+
+/// Byte length of the last [`kk_reading_hint`] result.
+#[no_mangle]
+pub extern "C" fn kk_reading_hint_len() -> usize {
+    STATE.lock().unwrap().reading_hint.len()
+}
+
+#[no_mangle]
+pub extern "C" fn kk_reading_hint_copy(ptr: *mut u8, cap: usize) -> usize {
+    let state = STATE.lock().unwrap();
+    copy_out(&state.reading_hint, ptr, cap)
 }
 
 /// JSON metadata: lexicon counts plus the live mode, English switch and Cangjie availability.
