@@ -73,9 +73,10 @@ let mode = 'smart';
 let english = false;
 let pronunciation = false;
 // The romanisation helpers the live composer was built with. Both start at the upstream v1.2.1
-// default, which the page's first reset confirms.
+// default, which the page's first reset confirms: initial and mixed abbreviations on, and
+// lazy-sound tolerance on.
 let abbreviations = true;
-let fuzzy = false;
+let fuzzy = true;
 // 'idle' | 'loading' | 'ready'. The sidecar is fetched once per Worker, and only for 混.
 let cangjieState = 'idle';
 let pendingReset = null;
@@ -213,13 +214,12 @@ function applyReset(message) {
   scheme = Object.hasOwn(SCHEME_IDS, message.scheme) ? SCHEME_IDS[message.scheme] : SCHEME_IDS.newyale;
   mode = message.mode === 'blended' ? 'blended' : 'smart';
   english = message.english === true;
-  pronunciation = message.pronunciation === true;
   // A flag the message leaves out keeps its current value, which is the page default after load.
-  if (typeof message.abbreviations === 'boolean' || typeof message.fuzzy === 'boolean') {
-    if (typeof message.abbreviations === 'boolean') abbreviations = message.abbreviations;
-    if (typeof message.fuzzy === 'boolean') fuzzy = message.fuzzy;
+  if (typeof message.abbreviations === 'boolean') abbreviations = message.abbreviations;
+  if (typeof message.fuzzy === 'boolean') fuzzy = message.fuzzy;
+  if (typeof message.abbreviations === 'boolean' || typeof message.fuzzy === 'boolean')
     setHelpers(abbreviations, fuzzy);
-  }
+  if (typeof message.pronunciation === 'boolean') pronunciation = message.pronunciation;
   wasm.kk_set_english(english ? 1 : 0);
   call('kk_set_pronunciation', pronunciation ? 1 : 0);
   wasm.kk_set_mode(mode === 'blended' ? 1 : 0);

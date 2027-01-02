@@ -47,6 +47,10 @@ test('the worker honours the abbreviation switch and re-decodes on a live toggle
   post({ type: 'reset', scheme: 'newyale', epoch: 1, seq: 1 });
   assert.ok(top(type('mgs', 2)).includes('唔該晒'), 'the worker starts with abbreviations on');
 
+  // Lazy-sound tolerance also starts on, the page default, before any reset names it.
+  post({ type: 'reset', scheme: 'jyutping', epoch: 90, seq: 1 });
+  assert.ok(top(type('neisi', 2, 90)).includes('利是'), 'the worker starts with lazy-sound tolerance on');
+
   // The desktop baseline is off, and the worker forwards that to the engine.
   post({ type: 'reset', scheme: 'newyale', abbreviations: false, epoch: 2, seq: 1 });
   const off = type('mgs', 2, 2);
@@ -106,4 +110,17 @@ test('the worker honours the abbreviation switch and re-decodes on a live toggle
   assert.equal(reading.annotations[0], 'nei5 hou2');
   post({ type: 'pronunciation', enabled: false, epoch: 11, seq: 11 });
   assert.deepEqual(lastState().annotations, plain.annotations);
+
+  // A reset that leaves the pronunciation flag out keeps the switch as it is.
+  post({ type: 'pronunciation', enabled: true, epoch: 12, seq: 1 });
+  post({ type: 'reset', scheme: 'jyutping', epoch: 13, seq: 1 });
+  const kept = type('neihou', 2, 13);
+  assert.equal(kept.annotations[0], 'nei5 hou2', 'the reset kept the pronunciation on');
+  post({ type: 'pronunciation', enabled: false, epoch: 13, seq: 3 });
+  post({ type: 'reset', scheme: 'newyale', pronunciation: true, epoch: 14, seq: 1 });
+  assert.equal(type('neihou', 2, 14).annotations[0], 'nei5 hou2', 'the reset applies the flag it carries');
+  post({ type: 'reset', scheme: 'newyale', pronunciation: false, epoch: 15, seq: 1 });
+  const offAgain = type('neihou', 2, 15);
+  assert.ok(offAgain.annotations.length > 0);
+  assert.deepEqual(offAgain.annotations, offAgain.candidates.map(() => ''));
 });
