@@ -93,12 +93,13 @@ test('the worker honours the abbreviation switch and re-decodes on a live toggle
   assert.deepEqual(top(lastState()), top(mixedOff));
 
   // A reset carries lazy-sound tolerance on its own, and a reset that leaves it out keeps it.
-  post({ type: 'reset', scheme: 'jyutping', abbreviations: false, fuzzy: true, epoch: 8, seq: 1 });
-  assert.ok(top(type('neisi', 2, 8)).includes('利是'));
+  // The switch starts on, so turn it off before the reset that leaves the flag out.
+  post({ type: 'reset', scheme: 'jyutping', abbreviations: false, fuzzy: false, epoch: 8, seq: 1 });
+  assert.ok(!top(type('neisi', 2, 8)).includes('利是'), 'the disabled reset reaches the engine');
   post({ type: 'reset', scheme: 'jyutping', abbreviations: false, epoch: 9, seq: 1 });
-  assert.ok(top(type('neisi', 2, 9)).includes('利是'), 'the reset kept lazy-sound tolerance');
-  post({ type: 'reset', scheme: 'jyutping', abbreviations: false, fuzzy: false, epoch: 10, seq: 1 });
-  assert.ok(!top(type('neisi', 2, 10)).includes('利是'));
+  assert.ok(!top(type('neisi', 2, 9)).includes('利是'), 'the reset kept lazy-sound tolerance off');
+  post({ type: 'reset', scheme: 'jyutping', abbreviations: false, fuzzy: true, epoch: 10, seq: 1 });
+  assert.ok(top(type('neisi', 2, 10)).includes('利是'), 'the enabled reset re-enables it');
 
   // The pronunciation switch reaches the engine and leaves the candidates as they are.
   post({ type: 'reset', scheme: 'jyutping', abbreviations: false, fuzzy: false, epoch: 11, seq: 1 });
