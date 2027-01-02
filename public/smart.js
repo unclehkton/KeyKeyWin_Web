@@ -61,7 +61,9 @@ export function createSmartClient(options = {}) {
       mode: 'smart',
       english: false,
       modeReady: true,
-      setScheme() {}, setAbbreviations() {}, setMode() {}, setEnglish() {}, feed() {}, backspace() {},
+      pronunciation: false,
+      setScheme() {}, setAbbreviations() {}, setMode() {}, setEnglish() {}, setPronunciation() {},
+      feed() {}, backspace() {},
       clear() {}, forget() {}, select() {}, commit() {}, dispose() {}, fail() {},
     };
   }
@@ -78,9 +80,15 @@ export function createSmartClient(options = {}) {
   let modeReady = true;
   let cangjieReady = false;
   let english = false;
-  // Experimental initial abbreviations (`@CI:`, e.g. `mgs`). The page defaults them on; the
-  // engine's desktop default is off. Toggling only re-decodes, so it must not restart the epoch.
+  // Initial abbreviations (`@CI:`, e.g. `mgs`) together with mixed abbreviations (`dunglc`). The
+  // page has one 簡拼 switch for both, and they start on, which is the upstream v1.2.1 default.
+  // Toggling only re-decodes, so it must not restart the epoch.
   let abbreviations = true;
+  // Lazy-sound tolerance (`n`/`l`, `ng`/null initial), on by default like upstream v1.2.1.
+  let fuzzy = true;
+  // Jyutping with tone digits under each Cantonese candidate, off by default like upstream.
+  // Session-only: it is a view setting, so it holds nothing of the user's input.
+  let pronunciation = false;
   let epoch = 0;
   // The sequence of the last operation posted. A snapshot at an older sequence is state the
   // caller has already moved past.
@@ -133,7 +141,7 @@ export function createSmartClient(options = {}) {
       mode = requestedMode;
       modeReady = mode === 'smart';
       epoch += 1;
-      post({ type: 'reset', mode, scheme, abbreviations, english });
+      post({ type: 'reset', mode, scheme, abbreviations, fuzzy, english, pronunciation });
       if (mode === 'blended' && !modeReady) onStatus('cangjie');
       onReady(message);
     } else if (message.type === 'mode-ready') {
@@ -172,13 +180,14 @@ export function createSmartClient(options = {}) {
     get mode() { return mode; },
     get modeReady() { return ready && modeReady; },
     get english() { return english; },
+    get pronunciation() { return pronunciation; },
     setScheme(next) {
       if (!SMART_SCHEMES.some(([id]) => id === next)) return;
       requested = next;
       if (!ready) return; // The reset on `ready` picks the request up.
       scheme = next;
       epoch += 1; // Snapshots for the old scheme are stale now.
-      post({ type: 'reset', mode, scheme: next, abbreviations, english });
+      post({ type: 'reset', mode, scheme: next, abbreviations, fuzzy, english, pronunciation });
     },
     // Switching to 混 may need the lazily fetched Cangjie sidecar. `modeReady` gates typing until
     // the Worker sends its `mode-ready`, so a key cannot land on a half-built composer.
@@ -190,7 +199,7 @@ export function createSmartClient(options = {}) {
       modeReady = mode === 'smart' || cangjieReady;
       epoch += 1;
       if (!modeReady) onStatus('cangjie');
-      post({ type: 'reset', mode, scheme, abbreviations, english });
+      post({ type: 'reset', mode, scheme, abbreviations, fuzzy, english, pronunciation });
     },
     setEnglish(next) {
       english = Boolean(next);
@@ -203,6 +212,13 @@ export function createSmartClient(options = {}) {
       abbreviations = Boolean(next);
       if (!ready) return;
       post({ type: 'abbreviations', enabled: abbreviations });
+    },
+    // The annotation is recomputed from the candidate list on the next read, so the worker sends
+    // a fresh snapshot and the page repaints the live composition.
+    setPronunciation(next) {
+      pronunciation = Boolean(next);
+      if (!ready) return;
+      post({ type: 'pronunciation', enabled: pronunciation });
     },
     feed(char) {
       if (!modeReady || typeof char !== 'string' || char.length === 0) return null;

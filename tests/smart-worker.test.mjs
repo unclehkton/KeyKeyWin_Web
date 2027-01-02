@@ -50,7 +50,7 @@ test('the worker loads the two artifacts once and then echoes the request tags',
   assert.ok(ready, `no ready message: ${JSON.stringify(messages).slice(0, 300)}`);
   assert.deepEqual([...fetches].sort(), ['./data/smartcantonese.lex', './data/smartcantonese.wasm']);
   assert.equal(fetches.length, 2, 'exactly one request per artifact');
-  assert.equal(ready.info.unigram_count, 466533);
+  assert.equal(ready.info.unigram_count, 451870);
 
   // Every snapshot carries the request's epoch and sequence straight back, whatever the request
   // carried.

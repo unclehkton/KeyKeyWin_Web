@@ -403,18 +403,18 @@ test('a second digit cannot select again before the first select replies', async
   assert.equal(harness.editorText(), '你好1');
 });
 
-test('Clear cancels a commit that is still in flight after Space', async () => {
+test('Clear cancels a commit that is still in flight after Enter', async () => {
   const harness = await start();
   const { editor, clear } = harness.elements;
 
   harness.typeCode('nei');
   harness.reply(harness.lastPost('key'), { raw: 'nei', text: '你', candidates: ['你', '呢'] });
 
-  // Space commits the composition, which empties the composition before the commit lands.
+  // Enter commits the composition, which empties the composition before the commit lands.
   editor.focus();
-  harness.press(editor, ' ');
+  harness.press(editor, 'Enter');
   const commit = harness.lastPost('commit');
-  assert.ok(commit, 'Space posted the commit');
+  assert.ok(commit, 'Enter posted the commit');
   assert.equal(harness.codeText(), 'nei', 'the field holds the code until the reply');
 
   // Clear must still advance the epoch and cancel that commit, even though the composition is

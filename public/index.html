@@ -68,6 +68,9 @@
         <label class="abbrev" id="abbrev-label" for="abbrev" hidden title="用詞語初聲字母簡寫，例如 mgs 出「唔該晒」">簡拼
           <input id="abbrev" type="checkbox" checked autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-form-type="other">
         </label>
+        <label class="pronunciation" id="pronunciation-label" for="pronunciation" hidden title="喺每個候選字後面顯示帶聲調嘅粵拼，例如 香港 hoeng1 gong2；只喺今次開頁有效，預設關">粵拼標註
+          <input id="pronunciation" type="checkbox" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-form-type="other">
+        </label>
         <label class="english" id="english-label" for="english" title="用英文串出粵語／繁體字，例如 but 出「但係」；只喺今次開頁有效，預設關">英譯
           <input id="english" type="checkbox" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-form-type="other">
         </label>
@@ -103,7 +106,7 @@
           <button id="next-page" type="button" disabled>下一頁</button>
         </div>
         <p id="candidate-status" class="sr-only" role="status" aria-live="polite"></p>
-        <p class="hint">按 1–9、0 或㩒候選字；Space / Enter 出當頁第一個候選（智慧粵語會先出整句；混模式嘅 Enter 直接出你打嘅英文），, . / PageUp / PageDown 翻頁。冇候選字時保留輸入碼，可以用 Backspace 修改。智慧粵語同混模式嘅「簡拼」預設開，可以打詞語初聲字母（例如 mgs 出「唔該晒」），喺上方閂咗就只用完整拼音。開「英譯」會喺智慧粵語、混、新耶魯同鬆馳耶魯加英文對照候選（例如 but 出「但係」）；英譯開關只喺今次開頁有效，預設關。</p>
+        <p class="hint">按 1–9、0 或㩒候選字。新耶魯同鬆馳耶魯：Space / Enter 出當頁第一個候選。智慧粵語同混：Space 翻到下一頁候選（最後一頁之後返第一頁），Enter 出組好嘅字句（混模式嘅 Enter 直接出你打嘅英文）；得一頁候選時，智慧粵語嘅 Space 唔會出字，混模式嘅 Space 出第一個候選。, . / PageUp / PageDown 翻頁。冇候選字時保留輸入碼，可以用 Backspace 修改。智慧粵語同混模式嘅「簡拼」預設開，可以打詞語初聲字母（例如 mgs 出「唔該晒」），喺上方閂咗就只用完整拼音；智慧粵語亦預設容納常見懶音。開「英譯」會喺智慧粵語、混、新耶魯同鬆馳耶魯加英文對照候選（例如 but 出「但係」）。英譯同「粵拼標註」開關只喺今次開頁有效，預設關。</p>
       </div>
     </section>
 

@@ -3,9 +3,11 @@
 //
 // The reference comes from `harness`, which compiles the **unmodified** upstream decoder against the
 // **full** original `KeyKeyLexicon.klm`. That is the closest available stand-in for the desktop
-// binary. The test then replays the same queries through the shipped web artifacts
-// (`public/data/smartcantonese.wasm` + `.lex`) and requires identical text, romanisation preedit,
-// incomplete flag and candidate order.
+// binary. The reference is captured with every romanisation helper off (lazy sounds, initial and
+// mixed abbreviations), which is also how the shipped module starts; `tests/smart-engine.test.mjs`
+// adds a separate check for the v1.2.1 defaults. The test then replays the same queries through the
+// shipped web artifacts (`public/data/smartcantonese.wasm` + `.lex`) and requires identical text,
+// romanisation preedit, incomplete flag and candidate order.
 //
 // Needs `data-src/KeyKeyLexicon.klm` (gitignored) and a Rust toolchain. Not needed to run the
 // tests: the generated fixture is committed.
@@ -25,7 +27,7 @@ const SCHEMES = ['newyale', 'yale', 'sidneylau', 'eduhk', 'jyutping'];
 try {
   await readFile(SOURCE);
 } catch {
-  throw new Error(`缺少 ${SOURCE}。由上游 release v1.0.38 抽取（見 README），再重試。`);
+  throw new Error(`缺少 ${SOURCE}。由上游 release v1.2.0 抽取（見 README），再重試。`);
 }
 
 const cargo = spawnSync('cargo', ['build', '--release'], { cwd: join(root, 'engine'), stdio: 'inherit' });

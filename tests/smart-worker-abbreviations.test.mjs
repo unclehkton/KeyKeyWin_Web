@@ -1,6 +1,8 @@
-// The worker must apply the experimental initial-abbreviation switch the page sends: off is the
-// desktop baseline, on exposes the `@CI:` phrases, and a live toggle re-decodes the composition
-// that is already being typed without asking the user to retype it.
+// The worker must apply the abbreviation switch the page sends. The page's one 簡拼 switch drives
+// the upstream initial abbreviations (`@CI:`, e.g. `mgs`) and mixed abbreviations (`dunglc`)
+// together. Off is the v1.1.3 baseline, and a live toggle re-decodes the composition that is
+// already being typed without asking the user to retype it. A reset carries lazy-sound tolerance
+// as its own flag, and the pronunciation switch adds the Jyutping reading to Cantonese candidates.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -75,4 +77,33 @@ test('the worker honours the abbreviation switch and re-decodes on a live toggle
   const fullOn = type('neihou', 2, 6);
   assert.deepEqual(top(fullOn), top(fullOff));
   assert.equal(fullOn.text, '你好');
+
+  // The same switch drives the mixed abbreviations: a phrase tail typed with initials.
+  post({ type: 'reset', scheme: 'newyale', abbreviations: false, epoch: 7, seq: 1 });
+  const mixedOff = type('dunglc', 2, 7);
+  assert.ok(!top(mixedOff).includes('凍檸茶'));
+  post({ type: 'abbreviations', enabled: true, epoch: 7, seq: 3 });
+  assert.ok(top(lastState()).includes('凍檸茶'));
+  assert.equal(lastState().raw, 'dunglc');
+  post({ type: 'abbreviations', enabled: false, epoch: 7, seq: 4 });
+  assert.deepEqual(top(lastState()), top(mixedOff));
+
+  // A reset carries lazy-sound tolerance on its own, and a reset that leaves it out keeps it.
+  post({ type: 'reset', scheme: 'jyutping', abbreviations: false, fuzzy: true, epoch: 8, seq: 1 });
+  assert.ok(top(type('neisi', 2, 8)).includes('利是'));
+  post({ type: 'reset', scheme: 'jyutping', abbreviations: false, epoch: 9, seq: 1 });
+  assert.ok(top(type('neisi', 2, 9)).includes('利是'), 'the reset kept lazy-sound tolerance');
+  post({ type: 'reset', scheme: 'jyutping', abbreviations: false, fuzzy: false, epoch: 10, seq: 1 });
+  assert.ok(!top(type('neisi', 2, 10)).includes('利是'));
+
+  // The pronunciation switch reaches the engine and leaves the candidates as they are.
+  post({ type: 'reset', scheme: 'jyutping', abbreviations: false, fuzzy: false, epoch: 11, seq: 1 });
+  const plain = type('neihou', 2, 11);
+  assert.deepEqual(plain.annotations, plain.candidates.map(() => ''));
+  post({ type: 'pronunciation', enabled: true, epoch: 11, seq: 10 });
+  const reading = lastState();
+  assert.deepEqual(reading.candidates, plain.candidates);
+  assert.equal(reading.annotations[0], 'nei5 hou2');
+  post({ type: 'pronunciation', enabled: false, epoch: 11, seq: 11 });
+  assert.deepEqual(lastState().annotations, plain.annotations);
 });

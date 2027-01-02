@@ -56,10 +56,10 @@ p { margin: 0; }
 .scheme { display: inline-flex; align-items: center; gap: 8px; font-size: .875rem; font-weight: 600; }
 .scheme[hidden] { display: none; }
 #scheme { min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); padding: 8px 12px; }
-/* The experimental initial-abbreviation switch: same secondary weight as the scheme picker. */
-.abbrev, .english { display: inline-flex; align-items: center; gap: 8px; font-size: .875rem; font-weight: 600; }
-.abbrev[hidden], .english[hidden] { display: none; }
-#abbrev, #english { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: Highlight; }
+/* The romanisation switches (簡拼, 粵拼標註, 英譯): same secondary weight as the scheme picker. */
+.abbrev, .pronunciation, .english { display: inline-flex; align-items: center; gap: 8px; font-size: .875rem; font-weight: 600; }
+.abbrev[hidden], .pronunciation[hidden], .english[hidden] { display: none; }
+#abbrev, #pronunciation, #english { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: Highlight; }
 textarea, #code { width: 100%; border: 1px solid var(--line); border-radius: 8px; background: var(--inset); color: var(--text); padding: 16px; }
 /* The live sentence preview for SmartCantonese: the composer's decoded text, in the same block as
    the code field so a phone keeps both above the keyboard. */
@@ -159,6 +159,12 @@ footer a { color: inherit; text-decoration: underline; }
   .candidates .empty { grid-column: 1 / -1; }
   .candidates button { min-width: 0; min-height: 44px; padding: 4px 6px; gap: 4px; font-size: 1rem; }
   .candidates kbd { font-size: .625rem; }
+  /* Five columns give a button about 64px, so an annotation (a source label, or a Jyutping reading
+     of several syllables) goes under the character instead of beside it and may wrap. */
+  .candidates button:has(.annotation) { display: grid; grid-template-columns: auto 1fr; align-items: center; row-gap: 2px; }
+  .candidates button:has(.annotation) kbd { grid-column: 1; grid-row: 1; }
+  .candidates button:has(.annotation) > span:not(.annotation) { grid-column: 2; grid-row: 1; }
+  .candidates button:has(.annotation) .annotation { grid-column: 1 / -1; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
   .pager { margin-top: 6px; }
   .pager button { flex: 1; padding: 6px 12px; }
   .hint { display: none; }

@@ -34,12 +34,23 @@ struct State {
     composer: Option<SmartCantoneseComposer>,
     blended: Option<BlendedComposer>,
     mode: Mode,
+    /// The scheme the live SmartCantonese composer was built with.
+    scheme: CantoneseScheme,
     /// Candidate list matching the last `kk_candidates` read; `kk_select` indexes into it.
     choices: Vec<Choice>,
     /// Set whenever the composition moves, so the list is rebuilt on the next read.
     choices_stale: bool,
-    /// Experimental `@CI:` initial abbreviations; off by default, like the desktop session.
+    /// The `@CI:` initial abbreviations, switched by the host page.
     abbreviations: bool,
+    /// Mixed abbreviations (`dunglc` -> 凍檸茶), the upstream v1.2.1 default. The page's 簡拼
+    /// switch drives this and `abbreviations` together.
+    mixed_abbreviations: bool,
+    /// Lazy-sound tolerance (`FuzzyLazySounds`), the upstream v1.2.1 default. The host sets it on
+    /// every reset; it starts off so the v1.1.3 baseline stays reachable.
+    fuzzy: bool,
+    /// Jyutping with tone digits under each Cantonese candidate (`ShowCantonesePronunciation`),
+    /// off by default like upstream.
+    pronunciation: bool,
     /// Opt-in English translation layer (`@E:`), off by default like upstream.
     english: bool,
     /// Text to insert into the host document (buffer overflow, or an auto-commit).
@@ -55,9 +66,13 @@ static STATE: Mutex<State> = Mutex::new(State {
     composer: None,
     blended: None,
     mode: Mode::Smart,
+    scheme: CantoneseScheme::NewYale,
     choices: Vec::new(),
     choices_stale: true,
     abbreviations: false,
+    mixed_abbreviations: false,
+    fuzzy: false,
+    pronunciation: false,
     english: false,
     pending_commit: String::new(),
     reading_hint: String::new(),
@@ -123,6 +138,9 @@ pub extern "C" fn kk_load_brotli(ptr: *const u8, len: usize) -> i32 {
             state.choices.clear();
             state.choices_stale = true;
             state.abbreviations = false;
+            state.mixed_abbreviations = false;
+            state.fuzzy = false;
+            state.pronunciation = false;
             state.english = false;
             state.pending_commit.clear();
             state.reading_hint.clear();
@@ -196,8 +214,9 @@ pub extern "C" fn kk_set_english(enable: i32) -> i32 {
     0
 }
 
-/// Starts a fresh composer with the desktop configuration for the given scheme, plus the current
-/// initial-abbreviation switch. Clears the pending commit text.
+/// Starts a fresh composer with the romanisation helpers the host has set (see
+/// [`kk_set_abbreviations`], [`kk_set_mixed_abbreviations`] and [`kk_set_fuzzy`]) for the given
+/// scheme. Clears the pending commit text.
 #[no_mangle]
 pub extern "C" fn kk_reset(scheme: u32) -> i32 {
     let (smart, blended, err) = {
@@ -207,7 +226,12 @@ pub extern "C" fn kk_reset(scheme: u32) -> i32 {
         };
         match state.mode {
             Mode::Smart => (
-                Some(engine.composer(scheme_from_id(scheme), state.abbreviations)),
+                Some(engine.composer_with(
+                    scheme_from_id(scheme),
+                    state.fuzzy,
+                    state.abbreviations,
+                    state.mixed_abbreviations,
+                )),
                 None,
                 String::new(),
             ),
@@ -224,6 +248,7 @@ pub extern "C" fn kk_reset(scheme: u32) -> i32 {
         return ERR_NO_ENGINE;
     }
     let mut state = STATE.lock().unwrap();
+    state.scheme = scheme_from_id(scheme);
     state.composer = smart;
     state.blended = blended;
     state.choices.clear();
@@ -263,6 +288,80 @@ pub extern "C" fn kk_set_abbreviations(enable: i32) -> i32 {
     0
 }
 
+/// Enables or disables the upstream mixed abbreviations (`dunglc` -> 凍檸茶). Applies to the live
+/// composer at once and to every later [`kk_reset`]. Returns 0 on success, negative when no engine
+/// is loaded.
+#[no_mangle]
+pub extern "C" fn kk_set_mixed_abbreviations(enable: i32) -> i32 {
+    let mut state = STATE.lock().unwrap();
+    let enable = enable != 0;
+    state.mixed_abbreviations = enable;
+    let State {
+        engine,
+        composer,
+        choices,
+        choices_stale,
+        ..
+    } = &mut *state;
+    let Some(engine) = engine.as_ref() else {
+        return ERR_NO_ENGINE;
+    };
+    if let Some(composer) = composer.as_mut() {
+        engine.set_mixed_abbreviations(composer, enable);
+    }
+    choices.clear();
+    *choices_stale = true;
+    0
+}
+
+/// Enables or disables lazy-sound tolerance (`n`/`l`, `ng`/`null` initial and the like). The next
+/// [`kk_reset`] builds its composer with it. A live composer is rebuilt under the same keys, so
+/// the change shows at once. Returns 0 on success, negative when no engine is loaded.
+#[no_mangle]
+pub extern "C" fn kk_set_fuzzy(enable: i32) -> i32 {
+    let mut state = STATE.lock().unwrap();
+    let fuzzy = enable != 0;
+    state.fuzzy = fuzzy;
+    let State {
+        engine,
+        composer,
+        choices,
+        choices_stale,
+        scheme,
+        abbreviations,
+        mixed_abbreviations,
+        ..
+    } = &mut *state;
+    let Some(engine) = engine.as_ref() else {
+        return ERR_NO_ENGINE;
+    };
+    if let Some(old) = composer.as_ref() {
+        let raw = old.raw_ascii_text();
+        let mut rebuilt = engine.composer_with(*scheme, fuzzy, *abbreviations, *mixed_abbreviations);
+        for ch in raw.chars() {
+            engine.feed(&mut rebuilt, ch);
+        }
+        *composer = Some(rebuilt);
+    }
+    choices.clear();
+    *choices_stale = true;
+    0
+}
+
+/// Enables or disables the Jyutping annotation on Cantonese candidates (upstream
+/// `ShowCantonesePronunciation`, off by default). Returns 0 on success, negative when no engine is
+/// loaded.
+#[no_mangle]
+pub extern "C" fn kk_set_pronunciation(enable: i32) -> i32 {
+    let mut state = STATE.lock().unwrap();
+    if state.engine.is_none() {
+        return ERR_NO_ENGINE;
+    }
+    state.pronunciation = enable != 0;
+    state.choices_stale = true;
+    0
+}
+
 /// Loads a raw (uncompressed) KKLM2026 lexicon from `[ptr, ptr+len)`. Returns 0 on success.
 #[no_mangle]
 pub extern "C" fn kk_load_raw(ptr: *const u8, len: usize) -> i32 {
@@ -280,6 +379,9 @@ pub extern "C" fn kk_load_raw(ptr: *const u8, len: usize) -> i32 {
             state.choices.clear();
             state.choices_stale = true;
             state.abbreviations = false;
+            state.mixed_abbreviations = false;
+            state.fuzzy = false;
+            state.pronunciation = false;
             state.english = false;
             state.pending_commit.clear();
             state.reading_hint.clear();
@@ -332,9 +434,11 @@ pub extern "C" fn kk_forget_context() -> i32 {
 }
 
 /// Forgets the whole page session: the composition, the cached candidates, the pending commit
-/// text, the English switch and every learned choice the engine's in-memory cache holds. Unlike
-/// [`kk_clear`], which only drops the composition so the user's session learning survives a mode
-/// switch, this is for a host that is leaving the page and keeps the module alive.
+/// text, the English and pronunciation switches and every learned choice the engine's in-memory
+/// cache holds. Unlike [`kk_clear`], which only drops the composition so the user's session
+/// learning survives a mode switch, this is for a host that is leaving the page and keeps the
+/// module alive. The helper switches (abbreviations, mixed, lazy sounds) stay as the host set them;
+/// they hold nothing of the user's input.
 #[no_mangle]
 pub extern "C" fn kk_forget() -> i32 {
     let mut state = STATE.lock().unwrap();
@@ -345,6 +449,7 @@ pub extern "C" fn kk_forget() -> i32 {
         choices,
         choices_stale,
         english,
+        pronunciation,
         pending_commit,
         reading_hint,
         ..
@@ -359,6 +464,7 @@ pub extern "C" fn kk_forget() -> i32 {
         blended.clear();
     }
     *english = false;
+    *pronunciation = false;
     choices.clear();
     *choices_stale = true;
     pending_commit.clear();
@@ -744,37 +850,50 @@ pub extern "C" fn kk_candidates(ptr: *mut u8, cap: usize) -> usize {
 }
 
 /// Candidate annotations, joined with `\n`. Empty entries are kept so the host can zip them with
-/// [`kk_candidates`].
+/// [`kk_candidates`]. A Cantonese candidate carries its Jyutping only while
+/// [`kk_set_pronunciation`] is on.
 #[no_mangle]
 pub extern "C" fn kk_candidate_annotations_len() -> usize {
     let mut state = STATE.lock().unwrap();
-    ensure_choices(&mut state);
-    let joined = state
-        .choices
-        .iter()
-        .map(|choice| match choice {
-            Choice::Cantonese(_) => "",
-            Choice::Direct { annotation, .. } => annotation.as_str(),
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
+    let joined = annotations(&mut state).join("\n");
     joined.len()
 }
 
 #[no_mangle]
 pub extern "C" fn kk_candidate_annotations(ptr: *mut u8, cap: usize) -> usize {
     let mut state = STATE.lock().unwrap();
-    ensure_choices(&mut state);
-    let joined = state
-        .choices
-        .iter()
-        .map(|choice| match choice {
-            Choice::Cantonese(_) => "",
-            Choice::Direct { annotation, .. } => annotation.as_str(),
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
+    let joined = annotations(&mut state).join("\n");
     copy_out(&joined, ptr, cap)
+}
+
+fn annotation(state: &State, choice: &Choice) -> String {
+    match choice {
+        Choice::Cantonese(cantonese) if state.pronunciation => {
+            let Some(engine) = state.engine.as_ref() else {
+                return String::new();
+            };
+            engine.candidate_jyutping(cantonese)
+        }
+        Choice::Cantonese(_) => String::new(),
+        // 混 mode labels a Cantonese candidate with its typed code (`nei · 粵`). With the
+        // pronunciation on, the reading replaces the code and the source label stays.
+        Choice::Direct { text, annotation } if state.pronunciation && annotation.ends_with('粵') => {
+            let Some(engine) = state.engine.as_ref() else {
+                return annotation.clone();
+            };
+            let jyutping = engine.text_jyutping(text);
+            match (jyutping.is_empty(), annotation.split_once(" · ")) {
+                (false, Some((_, source))) => format!("{jyutping} · {source}"),
+                _ => annotation.clone(),
+            }
+        }
+        Choice::Direct { annotation, .. } => annotation.clone(),
+    }
+}
+
+fn annotations(state: &mut State) -> Vec<String> {
+    ensure_choices(state);
+    state.choices.iter().map(|choice| annotation(state, choice)).collect()
 }
 
 /// Number of bytes of pending commit text.

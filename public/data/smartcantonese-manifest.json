@@ -1,32 +1,38 @@
 {
-  "version": "1.0.38-win11-2026-keykeyweb",
+  "version": "1.2.0-win11-2026-keykeyweb",
   "source": {
     "file": "KeyKeyLexicon.klm",
-    "bytes": 47537328,
-    "sha256": "bfa68b2fd5392af780c60e82c3dddc71a4b6a5f06a6d4d1090cedfc663e8d318"
+    "bytes": 45260080,
+    "sha256": "72bd3453418a76918767e8fdca5e1e35124e764f10904a07bee995b1cf0c1b8d"
   },
-  "unigram_entries": 466533,
-  "unigram_groups": 280162,
-  "bigram_entries": 11106,
+  "restored_ci": {
+    "file": "KeyKeyLexicon-1.0.38.klm",
+    "bytes": 47537328,
+    "sha256": "bfa68b2fd5392af780c60e82c3dddc71a4b6a5f06a6d4d1090cedfc663e8d318",
+    "groups": 20972
+  },
+  "unigram_entries": 451870,
+  "unigram_groups": 295108,
+  "bigram_entries": 31166,
   "lexicon": {
     "file": "smartcantonese.lex",
     "codec": "brotli",
-    "uncompressed_bytes": 22729264,
-    "compressed_bytes": 5429370,
-    "compressed_sha256": "c078f95a3d42b828c9618a63c1aa21d9d0e1ecb91d45e100d8204614316fc630"
+    "uncompressed_bytes": 22242280,
+    "compressed_bytes": 5252802,
+    "compressed_sha256": "fc66341af2ea8d63a2610041ca523a881baa325ce193337ba62dd8eb6e6dd0c2"
   },
   "english": {
     "file": "english.json",
-    "words": 2004,
-    "bytes": 56541,
-    "sha256": "b04d603efec30865397543f8766154da7ef36afb38419984294c7ffb2ce2d666"
+    "words": 18281,
+    "bytes": 669825,
+    "sha256": "2ae9fad0f2ee12b1120b9ed0d5ec0a1a744817e8629343e5c8b903cbab983fc7"
   },
   "cangjie": {
     "file": "blended-cangjie.lex",
     "codec": "brotli",
     "uncompressed_bytes": 3625096,
-    "compressed_bytes": 703885,
-    "compressed_sha256": "08ececf43a4c666e6d9157ee5f88ba66b7205a3f3c3e8d97068f5ea1feed7709",
+    "compressed_bytes": 703593,
+    "compressed_sha256": "46499f38ee1816ee0dcb78a616bd6633c85a5f7427e4ba386694fc8eba9f3f61",
     "tables": [
       {
         "id": "Generic-cj-cin",
@@ -41,7 +47,7 @@
     ]
   },
   "wasm": {
-    "bytes": 902480,
-    "sha256": "f33d747a79eadda7eabaea2b026fcb3eb34bb8b90b6b6a0288a8136c58179db0"
+    "bytes": 911529,
+    "sha256": "bc8bf7a10db14b999c3a32513699dd753693f801cebd8901b3663cafe11a54c7"
   }
 }

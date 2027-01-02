@@ -1820,6 +1820,194 @@ pub fn format_reverse_lookup_jyutping(readings: &[&str]) -> String {
         .join(", ")
 }
 
+fn lookup_cantonese_phrase_tones(
+    lexicon: &LexiconStore,
+    phrase: &str,
+    bases: &[&str],
+) -> Option<String> {
+    if bases.len() < 2 || !bases.iter().all(|b| is_valid_jyutping_base(b)) {
+        return None;
+    }
+    let mut cp_key = String::from(CANTONESE_PHRASE_TONES_PREFIX);
+    for (i, base) in bases.iter().enumerate() {
+        if i > 0 {
+            cp_key.push('-');
+        }
+        cp_key.push_str(base);
+    }
+    for hit in lexicon.find_unigrams(&cp_key) {
+        for tok in hit.value.split(' ') {
+            if let Some(tones_part) = tok
+                .strip_prefix(phrase)
+                .and_then(|r| r.strip_prefix(':'))
+            {
+                for ts in tones_part.split('/') {
+                    let tb = ts.as_bytes();
+                    if tb.len() == bases.len() && tb.iter().all(|&b| (b'1'..=b'6').contains(&b)) {
+                        let mut out = String::new();
+                        for (i, base) in bases.iter().enumerate() {
+                            if i > 0 {
+                                out.push(' ');
+                            }
+                            out.push_str(base);
+                            out.push(tb[i] as char);
+                        }
+                        return Some(out);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+fn format_cantonese_span_jyutping(
+    lexicon: &LexiconStore,
+    span_chars: &[char],
+    span_text: &str,
+    span_bases: &[&str],
+) -> Option<String> {
+    if span_chars.is_empty() || span_chars.len() != span_bases.len() {
+        return None;
+    }
+    if let Some(cp) = lookup_cantonese_phrase_tones(lexicon, span_text, span_bases) {
+        return Some(cp);
+    }
+    let mut parts: Vec<String> = Vec::with_capacity(span_chars.len());
+    let mut utf8_buf = [0u8; 4];
+    for (i, &ch) in span_chars.iter().enumerate() {
+        let ch_str = ch.encode_utf8(&mut utf8_buf);
+        let readings = lookup_cantonese_readings(lexicon, ch_str);
+        let expected_base = span_bases[i];
+        let matched = if !expected_base.is_empty() {
+            readings
+                .iter()
+                .copied()
+                .find(|r| {
+                    matches!(
+                        split_jyutping_syllable(r),
+                        Some((ref r_base, Some(_))) if r_base == expected_base
+                    )
+                })
+                .or_else(|| readings.first().copied())
+        } else {
+            readings.first().copied()
+        };
+
+        if let Some(r) = matched {
+            parts.push(r.to_string());
+        } else if !expected_base.is_empty() && is_valid_jyutping_base(expected_base) {
+            parts.push(expected_base.to_string());
+        } else {
+            return None;
+        }
+    }
+    Some(parts.join(" "))
+}
+
+/// Formats canonical space-joined LSHK Jyutping + tone annotations (e.g. `"hoeng1 gong2"`,
+/// `"aa3 baa4"`, `"haang4"`) for a `SmartCantonese` candidate choice when
+/// `ShowCantonesePronunciation` is enabled.
+///
+/// Resolution order (reusing existing `@CT:`, `@CP:`, and `@CR:` lexicon tables with zero
+/// KLM recook):
+/// 1. Skip punctuation or empty candidates immediately.
+/// 2. Single-character explicit-tone `@CT:<toned>` hit (`delete_qstring`): honor the exact
+///    user-specified tone (e.g. `hou3` for `好` instead of default `hou2`).
+/// 3. Full-candidate compound phrase `@CP:<base0>-<base1>-...` delta table: honors spoken
+///    changed tones (`pinjam`, e.g. `阿爸` -> `aa3 baa4`, `阿爸阿媽` -> `aa3 baa4 aa3 maa1`).
+/// 4. Multi-segment Tier-1 sentence candidates (`segment_char_lens.len() >= 2`): preserves
+///    component phrase boundaries so each segment checks its own `@CP:` override before
+///    falling back to `@CR:` (e.g. `阿爸` + `香港` -> `aa3 baa4 hoeng1 gong2`).
+/// 5. Per-character `@CR:<ch>` lookup filtered against the slot's canonical Jyutping base
+///    (disambiguating homographs such as `行` `haang4` vs `hong4`), falling back to `@CR:[0]`
+///    (covering lazy-sound fuzzy input and `NewYale.cin` `@C:@ny:` fallback entries), then to
+///    the validated base syllable.
+/// 6. Noise floor: if any character resolves to neither a `@CR:` reading nor a valid Jyutping
+///    base, returns `String::new()` rather than emitting partial misaligned annotations.
+pub fn format_cantonese_candidate_jyutping(
+    lexicon: &LexiconStore,
+    choice: &CantoneseCandidateChoice,
+) -> String {
+    if choice.is_punctuation || choice.text.is_empty() {
+        return String::new();
+    }
+    let chars: Vec<char> = choice.text.chars().collect();
+    if chars.is_empty() {
+        return String::new();
+    }
+
+    if chars.len() == 1 {
+        if let Some(toned) = choice
+            .delete_qstring
+            .as_deref()
+            .and_then(|q| q.strip_prefix(CANTONESE_TONED_PREFIX))
+        {
+            if let Some((base, Some(tone))) = split_jyutping_syllable(toned) {
+                if is_valid_jyutping_base(&base) {
+                    return format!("{base}{tone}");
+                }
+            }
+        }
+    }
+
+    let q_bases: Vec<&str> = choice
+        .qstring
+        .strip_prefix(CANTONESE_KEY_PREFIX)
+        .filter(|rest| !rest.is_empty() && !rest.starts_with("@ny:"))
+        .map(|rest| rest.split('-').collect())
+        .unwrap_or_default();
+
+    let resolved_bases: Vec<&str> = (0..chars.len())
+        .map(|i| {
+            choice
+                .slot_bases
+                .get(i)
+                .map(|s| s.as_str())
+                .filter(|b| !b.is_empty())
+                .or_else(|| {
+                    if q_bases.len() == chars.len() {
+                        q_bases.get(i).copied().filter(|b| !b.is_empty())
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or("")
+        })
+        .collect();
+
+    if let Some(full_cp) = lookup_cantonese_phrase_tones(lexicon, &choice.text, &resolved_bases) {
+        return full_cp;
+    }
+
+    if choice.segment_char_lens.len() >= 2
+        && choice.segment_char_lens.iter().all(|&l| l > 0)
+        && choice.segment_char_lens.iter().sum::<usize>() == chars.len()
+    {
+        let mut seg_parts: Vec<String> = Vec::with_capacity(choice.segment_char_lens.len());
+        let mut char_off = 0usize;
+        let mut byte_off = 0usize;
+        for &seg_len in &choice.segment_char_lens {
+            let seg_chars = &chars[char_off..char_off + seg_len];
+            let seg_byte_len: usize = seg_chars.iter().map(|c| c.len_utf8()).sum();
+            let seg_text = &choice.text[byte_off..byte_off + seg_byte_len];
+            let seg_bases = &resolved_bases[char_off..char_off + seg_len];
+            let Some(formatted) =
+                format_cantonese_span_jyutping(lexicon, seg_chars, seg_text, seg_bases)
+            else {
+                return String::new();
+            };
+            seg_parts.push(formatted);
+            char_off += seg_len;
+            byte_off += seg_byte_len;
+        }
+        return seg_parts.join(" ");
+    }
+
+    format_cantonese_span_jyutping(lexicon, &chars, &choice.text, &resolved_bases)
+        .unwrap_or_default()
+}
+
 /// Converts a canonical Jyutping syllable (e.g. `"hoeng1"`, `"zan1"`, `"hai6"`, `"jyut6"`)
 /// into the requested `CantoneseScheme` spelling, optionally including the trailing tone digit.
 pub fn jyutping_toned_to_scheme(
@@ -2260,6 +2448,9 @@ pub struct CantoneseCandidateChoice {
     pub score: f32,
     pub slot_bases: Vec<String>,
     pub slot_raw_spans: Vec<(usize, usize)>,
+    /// Component segment character lengths when Tier 1 concatenates `>= 2` decoded segments
+    /// (preserves component `@CP:` changed-tone phrase boundaries when formatting annotations).
+    pub segment_char_lens: Vec<usize>,
 }
 
 #[derive(Debug, Clone)]
@@ -2327,8 +2518,8 @@ impl SmartCantoneseComposer {
         Self {
             scheme,
             fuzzy_lazy_sounds,
-            enable_phonological_abbreviations: false,
-            enable_mixed_phonological_abbreviations: false,
+            enable_phonological_abbreviations: true,
+            enable_mixed_phonological_abbreviations: true,
             max_buffer_len: max_buffer_len.clamp(4, 40),
             cursor_at_end_of_target_block,
             use_dynamic_frequency: true,
@@ -6354,6 +6545,7 @@ impl SmartCantoneseComposer {
                         score,
                         slot_bases: Vec::new(),
                         slot_raw_spans: Vec::new(),
+                        segment_char_lens: Vec::new(),
                     });
                 }
             };
@@ -6458,10 +6650,18 @@ impl SmartCantoneseComposer {
                     rem_segs.last().unwrap().end_slot - rem_segs.first().unwrap().start_slot;
                 let mut sent_bases: Vec<String> = Vec::with_capacity(sent_span_len);
                 let mut sent_spans: Vec<(usize, usize)> = Vec::with_capacity(sent_span_len);
+                let mut sent_seg_lens: Vec<usize> = if rem_segs.len() >= 2 {
+                    Vec::with_capacity(rem_segs.len())
+                } else {
+                    Vec::new()
+                };
                 for s in &rem_segs {
                     sent_text.push_str(&s.text);
                     sent_bases.extend(s.slot_bases.iter().cloned());
                     sent_spans.extend(s.slot_raw_spans.iter().copied());
+                    if rem_segs.len() >= 2 {
+                        sent_seg_lens.push(s.text.chars().count());
+                    }
                 }
                 let sent_qstring = if rem_segs.len() == 1
                     && rem_segs[0].qstring.starts_with(CANTONESE_KEY_PREFIX)
@@ -6484,6 +6684,7 @@ impl SmartCantoneseComposer {
                         score: 100.0,
                         slot_bases: sent_bases,
                         slot_raw_spans: sent_spans,
+                        segment_char_lens: sent_seg_lens,
                     });
                 }
             }
@@ -6698,6 +6899,7 @@ impl SmartCantoneseComposer {
                                         score: h.score,
                                         slot_bases: h.slot_bases,
                                         slot_raw_spans: h.slot_raw_spans,
+                                        segment_char_lens: Vec::new(),
                                     });
                                 }
                             }
@@ -6931,6 +7133,7 @@ impl SmartCantoneseComposer {
                                         score: h.score,
                                         slot_bases: h.slot_bases,
                                         slot_raw_spans: h.slot_raw_spans,
+                                        segment_char_lens: Vec::new(),
                                     });
                                 }
                             }
@@ -7006,6 +7209,7 @@ impl SmartCantoneseComposer {
                             score: log_prob,
                             slot_bases: vec![base.clone()],
                             slot_raw_spans: vec![(anchor_seg.raw_start, anchor_seg.raw_end)],
+                            segment_char_lens: Vec::new(),
                         },
                         use_count,
                         last_seq,
@@ -7315,6 +7519,7 @@ impl SmartCantoneseComposer {
                                     score: eff_log_prob + fsum + boost,
                                     slot_bases: path_bases.clone(),
                                     slot_raw_spans: path_spans.clone(),
+                                    segment_char_lens: Vec::new(),
                                 },
                                 use_count,
                                 is_exact,
@@ -7448,6 +7653,7 @@ impl SmartCantoneseComposer {
                                             + TRAILING_PREFIX_PHRASE_PENALTY,
                                         slot_bases: ext_bases.clone(),
                                         slot_raw_spans: ext_spans.clone(),
+                                        segment_char_lens: Vec::new(),
                                     },
                                     use_count,
                                     false,
@@ -7646,6 +7852,7 @@ impl SmartCantoneseComposer {
                                                 score: prob.max(-5.05),
                                                 slot_bases: vec![e.base.clone()],
                                                 slot_raw_spans: vec![(raw_start, raw_end)],
+                                                segment_char_lens: Vec::new(),
                                             };
                                             if has_non_jp_edge && e.is_jyutping_last {
                                                 colliding_jp_user_items.push(choice);
@@ -7694,6 +7901,7 @@ impl SmartCantoneseComposer {
                                     score,
                                     slot_bases: vec![single_base],
                                     slot_raw_spans: vec![(raw_start, raw_end)],
+                                    segment_char_lens: Vec::new(),
                                 };
                                 if self.use_dynamic_frequency && !(has_non_jp_edge && is_jp_last) {
                                     let (uc, ls) =
@@ -7877,6 +8085,7 @@ impl SmartCantoneseComposer {
                         score: eff_log_prob + fuzzy_sum + boost,
                         slot_bases: path_bases.clone(),
                         slot_raw_spans: path_spans.clone(),
+                        segment_char_lens: Vec::new(),
                     },
                     use_count,
                     is_exact,
@@ -8652,22 +8861,8 @@ mod tests {
         }
         assert_eq!(comp.full_text(), "日");
 
-        // Experimental scheme-native `@CI:` initial abbreviations default OFF (`mgs`/`gdw`/`jhy`/`zhj`
-        // stay inactive out of the box) and activate cleanly when opted in via `set_phonological_abbreviations(true)`.
-        for (seq, disabled) in [
-            ("mgs", "唔該晒"),
-            ("gdw", "廣東話"),
-            ("jhy", "張學友"),
-            ("zhj", "張學友"),
-        ] {
-            comp.clear();
-            for ch in seq.chars() {
-                comp.insert_key_char(ch, &store, &cache);
-            }
-            assert_ne!(comp.full_text(), disabled, "default-OFF @CI: abbrev {seq}");
-        }
-
-        comp.set_phonological_abbreviations(true);
+        // Scheme-native `@CI:` initial abbreviations default ON (`mgs`/`gdw`/`gwdw`/`jhy`
+        // decode out of the box) and disable cleanly via `set_phonological_abbreviations(false)`.
         for (seq, expected) in [
             ("mgs", "唔該晒"),
             ("gdw", "廣東話"),
@@ -8678,7 +8873,7 @@ mod tests {
             for ch in seq.chars() {
                 comp.insert_key_char(ch, &store, &cache);
             }
-            assert_eq!(comp.full_text(), expected, "opt-in @CI: abbrev {seq}");
+            assert_eq!(comp.full_text(), expected, "default-ON @CI: abbrev {seq}");
         }
         // `mgs` surfaces secondary `@CI:mgs` phrase `唔敢想` right at #2 (ahead of dead-end `m` singles)
         comp.clear();
@@ -8688,7 +8883,20 @@ mod tests {
         let mgs_cands = comp.collect_candidates(&store, &cache);
         assert_eq!(mgs_cands.first().map(|c| c.text.as_str()), Some("唔該晒"));
         assert_eq!(mgs_cands.get(1).map(|c| c.text.as_str()), Some("唔敢想"));
+
         comp.set_phonological_abbreviations(false);
+        for (seq, disabled) in [
+            ("mgs", "唔該晒"),
+            ("gdw", "廣東話"),
+            ("jhy", "張學友"),
+            ("zhj", "張學友"),
+        ] {
+            comp.clear();
+            for ch in seq.chars() {
+                comp.insert_key_char(ch, &store, &cache);
+            }
+            assert_ne!(comp.full_text(), disabled, "explicit-OFF @CI: abbrev {seq}");
+        }
 
         // HK lazy sound fuzzy (`lei` -> `你`)
         comp.clear();
@@ -9252,14 +9460,8 @@ mod tests {
             );
         }
 
-        // 2g. Experimental `@CI:` defaults OFF, never hijacks phonetic syllables (`noh`/`goh`/`gok`)
-        //     even when opted in, and decodes `mgs`/`gdw`/`zhj` (Jyutping) + `jhy` (Yale) cleanly on opt-in.
-        for (input, disabled) in [("mgs", "唔該晒"), ("gdw", "廣東話"), ("zhj", "張學友")] {
-            let (full, cands) = type_str(&mut comp, input, &cache);
-            assert_ne!(full, disabled, "Default-OFF Jyutping `{input}` must not decode `{disabled}`");
-            assert_ne!(cands.first().map(|c| c.text.as_str()), Some(disabled));
-        }
-        comp.set_phonological_abbreviations(true);
+        // 2g. `@CI:` defaults ON, never hijacks phonetic syllables (`noh`/`goh`/`gok`),
+        //     decodes `mgs`/`gdw`/`zhj` (Jyutping) + `jhy` (Yale) out of the box, and disables cleanly on explicit OFF.
         for (input, forbidden) in [
             ("noh", "南澳鄉"),
             ("goh", "吉安鄉"),
@@ -9278,12 +9480,19 @@ mod tests {
         }
         for (input, expected) in [("mgs", "唔該晒"), ("gdw", "廣東話"), ("zhj", "張學友")] {
             let (full, cands) = type_str(&mut comp, input, &cache);
-            assert_eq!(full, expected, "Jyutping opt-in @CI: `{input}` should decode `{expected}`");
+            assert_eq!(full, expected, "Jyutping default-ON @CI: `{input}` should decode `{expected}`");
             assert_eq!(cands.first().map(|c| c.text.as_str()), Some(expected));
         }
+        comp.set_phonological_abbreviations(false);
+        for (input, disabled) in [("mgs", "唔該晒"), ("gdw", "廣東話"), ("zhj", "張學友")] {
+            let (full, cands) = type_str(&mut comp, input, &cache);
+            assert_ne!(full, disabled, "Explicit-OFF Jyutping `{input}` must not decode `{disabled}`");
+            assert_ne!(cands.first().map(|c| c.text.as_str()), Some(disabled));
+        }
+        comp.set_phonological_abbreviations(true);
         comp.set_config(CantoneseScheme::Yale, true, 20, false);
         let (jhy_full, jhy_cands) = type_str(&mut comp, "jhy", &cache);
-        assert_eq!(jhy_full, "張學友", "Yale opt-in @CI: `jhy` should decode `張學友`");
+        assert_eq!(jhy_full, "張學友", "Yale default-ON @CI: `jhy` should decode `張學友`");
         assert_eq!(jhy_cands.first().map(|c| c.text.as_str()), Some("張學友"));
         comp.set_phonological_abbreviations(false);
         let (jhy_off, jhy_off_cands) = type_str(&mut comp, "jhy", &cache);
@@ -9438,15 +9647,14 @@ mod tests {
             );
         }
 
-        // Bullet 2: experimental `@CI:` defaults OFF, never hijacks colloquial syllables even when
-        // opted in, and decodes `mgs`/`gdw` + Yale `jhy` / Jyutping `zhj` cleanly when opted in.
-        comp.set_phonological_abbreviations(true);
+        // Bullet 2: `@CI:` defaults ON, never hijacks colloquial syllables, decodes `mgs`/`gdw`
+        // + Yale `jhy` / Jyutping `zhj` out of the box, and disables cleanly on explicit OFF.
+        assert!(comp.enable_phonological_abbreviations);
         for (inp, forbidden) in [("noh", "南澳鄉"), ("goh", "吉安鄉"), ("gok", "膠氨芹")] {
             let (full, cands) = type_str(&mut comp, inp, &empty);
             assert_ne!(full, forbidden, "Yale `{inp}` hijacked by @CI: `{forbidden}`");
             assert_ne!(cands.first().map(|c| c.text.as_str()), Some(forbidden));
         }
-        comp.set_phonological_abbreviations(false);
         for (scheme, seqs) in [
             (
                 CantoneseScheme::Yale,
@@ -9458,18 +9666,18 @@ mod tests {
             ),
         ] {
             comp.set_config(scheme, true, 15, false);
-            for (inp, disabled) in seqs {
-                let (full, cands) = type_str(&mut comp, inp, &empty);
-                assert_ne!(full, disabled, "{scheme:?} default-OFF `{inp}` must not decode `{disabled}`");
-                assert_ne!(cands.first().map(|c| c.text.as_str()), Some(disabled));
-            }
             comp.set_phonological_abbreviations(true);
             for (inp, expected) in seqs {
                 let (full, cands) = type_str(&mut comp, inp, &empty);
-                assert_eq!(full, expected, "{scheme:?} opt-in @CI: `{inp}` should decode `{expected}`");
+                assert_eq!(full, expected, "{scheme:?} default-ON @CI: `{inp}` should decode `{expected}`");
                 assert_eq!(cands.first().map(|c| c.text.as_str()), Some(expected));
             }
             comp.set_phonological_abbreviations(false);
+            for (inp, disabled) in seqs {
+                let (full, cands) = type_str(&mut comp, inp, &empty);
+                assert_ne!(full, disabled, "{scheme:?} explicit-OFF `{inp}` must not decode `{disabled}`");
+                assert_ne!(cands.first().map(|c| c.text.as_str()), Some(disabled));
+            }
         }
 
         // Bullet 3: cross-habit Jyutping spellings work in Yale, and SidneyLau spellings work in Jyutping.
@@ -9874,18 +10082,23 @@ mod tests {
             (CantoneseScheme::Jyutping, "csb", "叉燒包"),
         ] {
             let mut comp = SmartCantoneseComposer::new(scheme, false, 20, false);
-            assert!(!comp.enable_phonological_abbreviations, "{scheme:?} must default experimental @CI: OFF");
-            comp.set_phonological_abbreviations(true);
+            assert!(comp.enable_phonological_abbreviations, "{scheme:?} must default @CI: ON");
             let (full, cands) = type_str(&mut comp, seq, &cache);
-            assert_eq!(full, expected, "{scheme:?} `{seq}` should decode `{expected}`");
+            assert_eq!(full, expected, "{scheme:?} `{seq}` should decode `{expected}` by default");
             assert_eq!(cands.first().map(|c| c.text.as_str()), Some(expected));
+            comp.set_phonological_abbreviations(false);
+            assert_ne!(
+                type_str(&mut comp, seq, &cache).0,
+                expected,
+                "{scheme:?} explicit-OFF `{seq}` must not decode `{expected}`"
+            );
         }
 
         // Hard Single-Syllable Disqualification: unseparated `fuk` stays `福` (never `返屋企`),
         // while explicit apostrophe `f'u'k` unlocks `返屋企`.
         let mut comp = SmartCantoneseComposer::new(CantoneseScheme::NewYale, false, 20, false);
-        assert!(!SmartCantoneseComposer::default().enable_phonological_abbreviations);
-        comp.set_phonological_abbreviations(true);
+        assert!(SmartCantoneseComposer::default().enable_phonological_abbreviations);
+        assert!(SmartCantoneseComposer::default().enable_mixed_phonological_abbreviations);
         let (fuk_full, fuk_cands) = type_str(&mut comp, "fuk", &cache);
         assert_eq!(fuk_full, "福");
         assert!(!fuk_cands.iter().any(|c| c.text == "返屋企"));
@@ -10284,14 +10497,18 @@ mod tests {
             (comp.full_text(), comp.collect_candidates(&store, c))
         };
 
-        // 1. Both switches default OFF.
+        // 1. Both switches default ON and disable cleanly when explicitly set OFF.
         let mut comp = SmartCantoneseComposer::new(CantoneseScheme::NewYale, false, 20, false);
-        assert!(!comp.enable_phonological_abbreviations);
-        assert!(!comp.enable_mixed_phonological_abbreviations);
+        assert!(comp.enable_phonological_abbreviations);
+        assert!(comp.enable_mixed_phonological_abbreviations);
+        assert_eq!(type_str(&mut comp, "dlc", &cache).0, "凍檸茶");
+        assert_eq!(type_str(&mut comp, "dunglc", &cache).0, "凍檸茶");
+        comp.set_phonological_abbreviations(false);
+        comp.set_mixed_phonological_abbreviations(false);
         assert_ne!(type_str(&mut comp, "dlc", &cache).0, "凍檸茶");
         assert_ne!(type_str(&mut comp, "dunglc", &cache).0, "凍檸茶");
 
-        // 2. Default NewYale (`fuzzy_lazy_sounds = false`) with `首字母簡拼` ON:
+        // 2. Default NewYale (`fuzzy_lazy_sounds = false`) with `首字母簡拼` ON (and mixed OFF):
         comp.set_phonological_abbreviations(true);
         assert_eq!(type_str(&mut comp, "lh", &cache).0, "你好");
         assert_eq!(type_str(&mut comp, "ld", &cache).0, "你哋");
@@ -10518,6 +10735,217 @@ mod tests {
         assert!(
             ny.collect_candidates(&store, &cache).iter().any(|c| c.text == "枝"),
             "NewYale `j` must retain Yale `j -> z` (`枝`)"
+        );
+    }
+
+    #[test]
+    fn test_v114_format_cantonese_candidate_jyutping_homographs_pinjam_and_guards() {
+        use crate::klm::{build_klm_bytes, KlmBuildInput};
+        use std::collections::BTreeMap;
+
+        let mut unigrams: BTreeMap<String, Vec<(String, f32, f32)>> = BTreeMap::new();
+        unigrams.insert("@C:aa".into(), vec![("阿".into(), -2.5, 0.0)]);
+        unigrams.insert("@C:baa".into(), vec![("爸".into(), -2.5, 0.0)]);
+        unigrams.insert("@C:aa-baa".into(), vec![("阿爸".into(), -1.5, 0.0)]);
+        unigrams.insert("@C:hoeng".into(), vec![("香".into(), -2.5, 0.0)]);
+        unigrams.insert("@C:gong".into(), vec![("港".into(), -2.5, 0.0)]);
+        unigrams.insert("@C:hoeng-gong".into(), vec![("香港".into(), -1.5, 0.0)]);
+        unigrams.insert("@CR:行".into(), vec![("haang4 hong4 hang4".into(), -1.0, 0.0)]);
+        unigrams.insert("@CR:好".into(), vec![("hou2 hou3".into(), -1.0, 0.0)]);
+        unigrams.insert("@CR:香".into(), vec![("hoeng1".into(), -1.0, 0.0)]);
+        unigrams.insert("@CR:港".into(), vec![("gong2".into(), -1.0, 0.0)]);
+        unigrams.insert("@CR:阿".into(), vec![("aa3".into(), -1.0, 0.0)]);
+        unigrams.insert("@CR:爸".into(), vec![("baa1".into(), -1.0, 0.0)]);
+        unigrams.insert("@CR:女".into(), vec![("neoi5".into(), -1.0, 0.0)]);
+        unigrams.insert("@CP:aa-baa".into(), vec![("阿爸:34".into(), -1.0, 0.0)]);
+
+        let bytes = build_klm_bytes(&KlmBuildInput {
+            version: "1.1.4-test".into(),
+            unigrams,
+            bigrams: Vec::new(),
+            bpmf_fwd: BTreeMap::new(),
+            bpmf_rev: BTreeMap::new(),
+            assoc: BTreeMap::new(),
+            tc2sc_stage0: BTreeMap::new(),
+            tc2sc_stage1: BTreeMap::new(),
+            system_cins: Vec::new(),
+            canned_messages_xml: String::new(),
+        })
+        .unwrap();
+        let store = LexiconStore::from_owned_bytes(bytes).unwrap();
+
+        let mk = |text: &str,
+                  qstring: &str,
+                  delete_qstring: Option<&str>,
+                  slot_bases: &[&str],
+                  is_punctuation: bool| CantoneseCandidateChoice {
+            text: text.to_string(),
+            entry_idx: 0,
+            raw_start: 0,
+            raw_end: 1,
+            start_slot: 0,
+            span_len: text.chars().count().max(1),
+            qstring: qstring.to_string(),
+            delete_qstring: delete_qstring.map(|s| s.to_string()),
+            is_punctuation,
+            score: 0.0,
+            slot_bases: slot_bases.iter().map(|s| s.to_string()).collect(),
+            slot_raw_spans: Vec::new(),
+            segment_char_lens: Vec::new(),
+        };
+
+        // 1. Homograph disambiguation via slot_bases (`行`: `haang4` vs `hong4`).
+        assert_eq!(
+            format_cantonese_candidate_jyutping(&store, &mk("行", "@C:haang", None, &["haang"], false)),
+            "haang4"
+        );
+        assert_eq!(
+            format_cantonese_candidate_jyutping(&store, &mk("行", "@C:hong", None, &["hong"], false)),
+            "hong4"
+        );
+
+        // 2. Explicit numeric-tone `@CT:` overrides default `@CR:[0]` (`好` typed as `hou3` -> `hou3`).
+        assert_eq!(
+            format_cantonese_candidate_jyutping(
+                &store,
+                &mk("好", "@C:hou", Some("@CT:hou3"), &["hou"], false)
+            ),
+            "hou3"
+        );
+        assert_eq!(
+            format_cantonese_candidate_jyutping(&store, &mk("好", "@C:hou", None, &["hou"], false)),
+            "hou2"
+        );
+
+        // 3. Compound changed-tone `@CP:` (`阿爸` -> `aa3 baa4`, NOT `aa3 baa1`).
+        assert_eq!(
+            format_cantonese_candidate_jyutping(
+                &store,
+                &mk("阿爸", "@C:aa-baa", None, &["aa", "baa"], false)
+            ),
+            "aa3 baa4"
+        );
+
+        // 4. Multi-character standard phrase via `@CR:` (`香港` -> `hoeng1 gong2`).
+        assert_eq!(
+            format_cantonese_candidate_jyutping(
+                &store,
+                &mk("香港", "@C:hoeng-gong", None, &["hoeng", "gong"], false)
+            ),
+            "hoeng1 gong2"
+        );
+
+        // 5. Lazy-sound fuzzy input (`leoi` -> `女` `@CR:` `neoi5`) and `@C:@ny:` empty slot_bases fallback.
+        assert_eq!(
+            format_cantonese_candidate_jyutping(&store, &mk("女", "@C:leoi", None, &["leoi"], false)),
+            "neoi5"
+        );
+        assert_eq!(
+            format_cantonese_candidate_jyutping(&store, &mk("女", "@C:@ny:nui", None, &[""], false)),
+            "neoi5"
+        );
+
+        // 6. Punctuation and unindexed non-Jyutping tokens return empty string (noise floor).
+        assert_eq!(
+            format_cantonese_candidate_jyutping(&store, &mk("，", "@C:,", None, &[], true)),
+            ""
+        );
+        assert_eq!(
+            format_cantonese_candidate_jyutping(&store, &mk("ABC", "", None, &[], false)),
+            ""
+        );
+
+        // 7. Combined multi-segment Tier-1 sentence (`阿爸` + `香港`) preserves component `@CP:aa-baa`
+        //    changed-tone (`aa3 baa4`) even when `@CP:aa-baa-hoeng-gong` is absent.
+        let mut comp = SmartCantoneseComposer::new(CantoneseScheme::Jyutping, false, 15, false);
+        let cache = UserLearningCache::default();
+        for ch in "aabaahoenggong".chars() {
+            comp.insert_key_char(ch, &store, &cache);
+        }
+        let cands = comp.collect_candidates(&store, &cache);
+        let combined = cands
+            .iter()
+            .find(|c| c.text == "阿爸香港")
+            .expect("combined Tier-1 candidate `阿爸香港` must be produced");
+        assert_eq!(combined.segment_char_lens, vec![2, 2]);
+        assert_eq!(
+            format_cantonese_candidate_jyutping(&store, combined),
+            "aa3 baa4 hoeng1 gong2"
+        );
+    }
+
+    #[test]
+    fn test_v116_spoken_sentence_bigram_homophone_vs_phrase_preservation() {
+        let mut unigrams: BTreeMap<String, Vec<(String, f32, f32)>> = BTreeMap::new();
+        unigrams.insert("@C:keoi".into(), vec![("佢".into(), -2.25, -0.30)]);
+        // Deliberately rank `華` slightly above `話` in unigram so ONLY the spoken bigram flips `佢話`.
+        unigrams.insert(
+            "@C:waa".into(),
+            vec![("華".into(), -2.60, -0.30), ("話".into(), -2.75, -0.30)],
+        );
+        unigrams.insert("@C:ngo".into(), vec![("我".into(), -2.15, -0.30)]);
+        unigrams.insert("@C:hai".into(), vec![("係".into(), -2.20, -0.30)]);
+        // Attested 2-char phrase `我係` must NEVER be split by an anchored spoken bigram `我 -> 係`.
+        unigrams.insert("@C:ngo-hai".into(), vec![("我係".into(), -2.10, -0.25)]);
+        // Weaker attested phrase (`佢知` at -5.50 vs `佢`=-2.25, `知`=-2.75) with phrase-bounded bigram (-2.65)
+        // must STILL decode as 1 single phrase segment (phrase -5.45 > split -5.50).
+        unigrams.insert(
+            "@C:zi".into(),
+            vec![("之".into(), -2.60, -0.30), ("知".into(), -2.75, -0.30)],
+        );
+        unigrams.insert("@C:keoi-zi".into(), vec![("佢知".into(), -5.50, -0.25)]);
+
+        let bigrams = vec![
+            ("佢".to_string(), "@C:waa".to_string(), "話".to_string(), -2.35),
+            ("我".to_string(), "@C:hai".to_string(), "係".to_string(), -1.90),
+            ("佢".to_string(), "@C:zi".to_string(), "知".to_string(), -2.65),
+        ];
+        let bytes = build_klm_bytes(&KlmBuildInput {
+            version: "1.1.6-spoken-bi".into(),
+            unigrams,
+            bigrams,
+            bpmf_fwd: BTreeMap::new(),
+            bpmf_rev: BTreeMap::new(),
+            assoc: BTreeMap::new(),
+            tc2sc_stage0: BTreeMap::new(),
+            tc2sc_stage1: BTreeMap::new(),
+            system_cins: Vec::new(),
+            canned_messages_xml: String::new(),
+        })
+        .unwrap();
+        let store = LexiconStore::from_owned_bytes(bytes).unwrap();
+        let cache = UserLearningCache::default();
+        let mut comp = SmartCantoneseComposer::new(CantoneseScheme::Jyutping, false, 15, false);
+
+        for ch in "keoiwaa".chars() {
+            comp.insert_key_char(ch, &store, &cache);
+        }
+        assert_eq!(
+            comp.full_text(),
+            "佢話",
+            "anchored spoken bigram must disambiguate `佢話` over higher-unigram `佢華`"
+        );
+
+        comp.clear();
+        for ch in "ngohai".chars() {
+            comp.insert_key_char(ch, &store, &cache);
+        }
+        assert_eq!(comp.full_text(), "我係");
+        assert_eq!(
+            comp.segments().len(),
+            1,
+            "anchored spoken bigram `我 -> 係` must never split attested 2-char phrase `我係`"
+        );
+
+        comp.clear();
+        for ch in "keoizi".chars() {
+            comp.insert_key_char(ch, &store, &cache);
+        }
+        assert_eq!(comp.full_text(), "佢知");
+        assert_eq!(
+            comp.segments().len(),
+            1,
+            "phrase-bounded spoken bigram (-2.65) must preserve weaker attested phrase `佢知` (-5.50) as 1 segment"
         );
     }
 }

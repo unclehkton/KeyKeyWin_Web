@@ -43,18 +43,122 @@ test('the shipped artifacts match the manifest and load the whole Cantonese core
   assert.equal(cangjieBytes.length, manifest.cangjie.compressed_bytes);
 
   const { info, loadMicros } = await loadEngine({ wasm: WASM, lexicon: LEXICON });
-  // The full Cantonese core: no pruning and no quantisation.
-  assert.equal(info.unigram_count, 466533);
-  assert.equal(info.bigram_count, 11106);
+  // The whole of the upstream v1.2.0 Cantonese core plus the `@CI:` groups its release trimmed
+  // (restored from v1.0.38): no pruning of either, and no quantisation.
+  assert.equal(info.unigram_count, 451870);
+  assert.equal(info.bigram_count, 31166);
+  assert.equal(manifest.restored_ci.groups, 20972);
   assert.equal(info.unigram_count, manifest.unigram_entries);
   assert.equal(info.bigram_count, manifest.bigram_entries);
-  assert.match(info.version, /^1\.0\.38-win11-2026/);
+  assert.match(info.version, /^1\.2\.0-win11-2026/);
   assert.ok(loadMicros > 0);
 
   // The first load is one lexicon plus one module, and stays far under the 25 MiB site budget.
   // The Cangjie sidecar is not part of it: 混 fetches that file only when it is chosen.
   const transport = lexiconBytes.length + wasmBytes.length;
   assert.ok(transport < 7 * 1024 * 1024, `${transport} bytes is over the 7 MiB first-load target`);
+});
+
+test('the v1.2.1 helpers switch on and off and re-decode a live composition', async () => {
+  const { engine } = await loadEngine({ wasm: WASM, lexicon: LEXICON });
+  const jyutping = SCHEMES.indexOf('jyutping');
+  const newyale = SCHEMES.indexOf('newyale');
+  const typeIn = (text, scheme) => {
+    engine.reset(scheme);
+    for (const cp of type(text)) engine.key(cp);
+    return { text: engine.text(), candidates: engine.candidates(), raw: engine.raw() };
+  };
+  const top = (result, size = 8) => result.candidates.slice(0, size);
+
+  // Mixed abbreviations: the tail of a phrase is typed with initials only.
+  engine.setAbbreviations(true);
+  engine.setMixedAbbreviations(false);
+  const mixedOff = typeIn('dunglc', newyale);
+  assert.ok(!top(mixedOff).includes('凍檸茶'));
+  engine.setMixedAbbreviations(true);
+  assert.equal(typeIn('dunglc', newyale).text, '凍檸茶');
+  assert.ok(top(typeIn('dunglc', newyale)).includes('凍檸茶'));
+  engine.setMixedAbbreviations(false);
+  assert.deepEqual(typeIn('dunglc', newyale), mixedOff, 'switching mixed abbreviations off restores the list');
+
+  // Lazy sounds: `l` stands in for `n` only while the tolerance is on.
+  engine.setFuzzy(false);
+  const lazyOff = typeIn('neisi', jyutping);
+  assert.ok(!top(lazyOff).includes('利是'));
+  engine.setFuzzy(true);
+  assert.ok(top(typeIn('neisi', jyutping)).includes('利是'));
+  engine.setFuzzy(false);
+  assert.deepEqual(typeIn('neisi', jyutping), lazyOff, 'switching lazy sounds off restores the list');
+
+  // Each switch re-decodes the composition that is already typed; no key follows it.
+  engine.reset(jyutping);
+  for (const cp of type('neisi')) engine.key(cp);
+  engine.setFuzzy(true);
+  assert.ok(engine.candidates().slice(0, 8).includes('利是'));
+  assert.equal(engine.raw(), 'neisi');
+  engine.setFuzzy(false);
+  assert.deepEqual(engine.candidates().slice(0, 8), top(lazyOff));
+  engine.reset(newyale);
+  for (const cp of type('dunglc')) engine.key(cp);
+  engine.setMixedAbbreviations(true);
+  assert.equal(engine.candidates()[0], '凍檸茶');
+  assert.equal(engine.raw(), 'dunglc');
+  engine.setMixedAbbreviations(false);
+  assert.deepEqual(engine.candidates().slice(0, 8), top(mixedOff));
+});
+
+test('the Jyutping annotation follows its switch in both modes', async () => {
+  const { engine } = await loadEngine({ wasm: WASM, lexicon: LEXICON });
+  const newyale = SCHEMES.indexOf('newyale');
+  const annotationsFor = text => {
+    engine.reset(newyale);
+    for (const cp of type(text)) engine.key(cp);
+    return { candidates: engine.candidates(), annotations: engine.annotations() };
+  };
+
+  // The default follows upstream: off, and every annotation is empty.
+  engine.setAbbreviations(true);
+  const off = annotationsFor('neihou');
+  assert.deepEqual(off.annotations, off.candidates.map(() => ''));
+
+  engine.setPronunciation(true);
+  const on = annotationsFor('neihou');
+  assert.deepEqual(on.candidates, off.candidates, 'the switch does not reorder the candidates');
+  assert.equal(on.annotations[0], 'nei5 hou2');
+  assert.equal(annotationsFor('nei').annotations[0], 'nei5');
+  assert.equal(annotationsFor('mgs').annotations[0], 'm4 goi1 saai3');
+  assert.equal(on.annotations.length, on.candidates.length, 'one annotation per candidate');
+
+  engine.setPronunciation(false);
+  assert.deepEqual(annotationsFor('neihou').annotations, off.annotations);
+
+  // 混 mode labels each candidate with its source. With the switch on, a Cantonese candidate
+  // shows its reading in place of the typed code; other sources keep their label.
+  engine.loadCangjieBrotli(await readFile(CANGJIE));
+  engine.setMode('blended');
+  engine.setEnglish(true);
+  engine.setPronunciation(false);
+  const labelled = annotationsFor('hk').annotations;
+  engine.setPronunciation(true);
+  const readings = annotationsFor('hk').annotations;
+  assert.equal(readings[0], 'hk · 倉', 'the Cangjie candidate keeps its label');
+  assert.equal(readings[readings.length - 1], 'EN', 'the raw English candidate keeps its label');
+  assert.ok(readings.includes('hk · 英譯'), readings.join(' / '));
+  assert.ok(readings.includes('hoeng1 gong2 · 英譯·粵'), readings.join(' / '));
+  assert.ok(labelled.includes('hk · 英譯·粵'), labelled.join(' / '));
+  assert.deepEqual(annotationsFor('nei').annotations.slice(0, 1), ['nei5 · 粵']);
+});
+
+test('the trimmed abbreviation groups are back with their original ranking', async () => {
+  const { engine } = await loadEngine({ wasm: WASM, lexicon: LEXICON });
+  engine.reset(SCHEMES.indexOf('newyale'));
+  // Upstream v1.2.0 trims these groups from `@CI:`; the web lexicon restores them from v1.0.38.
+  engine.setAbbreviations(true);
+  for (const [input, phrase] of [['gcdm', '光彩奪目'], ['gbml', '廣播網路']]) {
+    for (const cp of type(input)) engine.key(cp);
+    assert.equal(engine.candidates()[0], phrase);
+    engine.clear();
+  }
 });
 
 test('the shipped wasm reproduces the desktop reference on every fixture query', async () => {

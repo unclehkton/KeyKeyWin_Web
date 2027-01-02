@@ -9,6 +9,10 @@
 //! Usage:
 //!   harness --klm <klm> --queries <file> [--scheme newyale|yale|sidneylau|eduhk|jyutping]
 //!           [--candidate-limit N] [--repeat N] [--info]
+//!           [--fuzzy] [--abbreviations] [--mixed]
+//
+// Without the three helper flags the composer runs with every romanisation helper off, which is
+// the v1.1.3 baseline the reference fixture was first captured with.
 
 use std::env;
 use std::fs;
@@ -34,12 +38,18 @@ fn main() {
     let mut candidate_limit = 8usize;
     let mut repeat = 1usize;
     let mut info_only = false;
+    let mut fuzzy = false;
+    let mut abbreviations = false;
+    let mut mixed = false;
 
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--klm" => klm_path = args.next(),
             "--queries" => queries_path = args.next(),
+            "--fuzzy" => fuzzy = true,
+            "--abbreviations" => abbreviations = true,
+            "--mixed" => mixed = true,
             "--scheme" => {
                 scheme = scheme_from_name(&args.next().unwrap_or_else(|| {
                     eprintln!("--scheme needs a value");
@@ -117,10 +127,11 @@ fn main() {
         if query.is_empty() || query.starts_with('#') {
             continue;
         }
-        let first = engine.run_query(scheme, query);
+        let run = || engine.run_query_with(scheme, query, fuzzy, abbreviations, mixed);
+        let first = run();
         if repeat > 1 {
             for _ in 1..repeat {
-                let again = engine.run_query(scheme, query);
+                let again = run();
                 if again.text != first.text || again.candidates != first.candidates {
                     nondeterministic += 1;
                     eprintln!("NONDETERMINISTIC: {query}");

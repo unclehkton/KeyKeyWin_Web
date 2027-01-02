@@ -111,8 +111,8 @@ test('a Worker reply that lands after pagehide cannot revive the page', async ()
   harness.typeCode('nei');
   const key = harness.lastPost('key');
   harness.reply(key, { raw: 'nei', text: '你', candidates: ['你', '呢'] });
-  // Space commits the composition and posts an operation whose reply is still in flight.
-  harness.press(editor, ' ');
+  // Enter commits the composition and posts an operation whose reply is still in flight.
+  harness.press(editor, 'Enter');
   const commit = harness.lastPost('commit');
   assert.ok(commit, 'a commit was posted before the page was hidden');
 

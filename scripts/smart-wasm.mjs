@@ -90,12 +90,37 @@ export class SmartEngine {
   }
 
   /**
-   * Switches the upstream experimental initial abbreviations (`@CI:`, e.g. `mgs`) on or off.
-   * The default is off, matching the desktop session used for the reference fixture.
+   * Switches the upstream `@CI:` initial abbreviations (`mgs`) on or off. The module starts with
+   * every romanisation helper off, the v1.1.3 baseline the reference fixture was captured with.
    */
   setAbbreviations(enable) {
     const rc = this.exports.kk_set_abbreviations(enable ? 1 : 0);
     if (rc !== 0) throw new Error(`kk_set_abbreviations failed (${rc})`);
+  }
+
+  /** Switches the upstream mixed abbreviations (`dunglc`) on or off. */
+  setMixedAbbreviations(enable) {
+    const rc = this.exports.kk_set_mixed_abbreviations(enable ? 1 : 0);
+    if (rc !== 0) throw new Error(`kk_set_mixed_abbreviations failed (${rc})`);
+  }
+
+  /** Switches lazy-sound tolerance on or off. */
+  setFuzzy(enable) {
+    const rc = this.exports.kk_set_fuzzy(enable ? 1 : 0);
+    if (rc !== 0) throw new Error(`kk_set_fuzzy failed (${rc})`);
+  }
+
+  /** Switches the Jyutping annotation on Cantonese candidates on or off. */
+  setPronunciation(enable) {
+    const rc = this.exports.kk_set_pronunciation(enable ? 1 : 0);
+    if (rc !== 0) throw new Error(`kk_set_pronunciation failed (${rc})`);
+  }
+
+  /** The upstream v1.2.1 defaults: lazy sounds, initial abbreviations and mixed abbreviations on. */
+  setDefaults() {
+    this.setAbbreviations(true);
+    this.setMixedAbbreviations(true);
+    this.setFuzzy(true);
   }
 
   clear() {

@@ -28,10 +28,14 @@ test('site publishes usable attribution, 404, CSP and local favicon', async () =
     ['https://github.com/fcbond/hkcancor', '39aeadf920e0b5ca93d0ad7792c59e740e7bdd65', ['data/hkcancor-utf8.zip'], CC_BY],
     ['https://github.com/raptorkwok/cantonese-traditional-chinese-parallel-corpus', '3d729c01e53f6056cb1c6c527953837e9a106147', ['src/pycantonese/data/ctcpc/sents.json'], CC0],
     ['https://github.com/CanCLID/expressions', '16a80e6c14b9f00c767dff4910b04579f8ee136c', ['constructions/list3.txt', 'constructions/list4.txt', 'constructions/negation.txt'], CC0],
-    // The English table (@E:) adds OpenCC (HKVariants) and Unihan. The Unihan "commit" is the
-    // Unihan.zip archive SHA-256 digest, which the page shows as <code> like a commit.
-    ['https://github.com/BYVoid/OpenCC', '4a864b33bb70ebd3254a05e332e8a8c64d3895b5', ['data/dictionary/HKVariants.txt'], 'href="https://www.apache.org/licenses/LICENSE-2.0"'],
+    // The English table (@E:) adds OpenCC (HKVariants for Unihan; STCharacters, STPhrases and
+    // HKPhrases for Wordnet) and Unihan. The Unihan "commit" is the Unihan.zip archive SHA-256
+    // digest, which the page shows as <code> like a commit.
+    ['https://github.com/BYVoid/OpenCC', '4a864b33bb70ebd3254a05e332e8a8c64d3895b5', ['data/dictionary/HKVariants.txt', 'data/dictionary/STCharacters.txt', 'data/dictionary/STPhrases.txt', 'data/dictionary/HKPhrases.txt'], 'href="https://www.apache.org/licenses/LICENSE-2.0"'],
     ['https://www.unicode.org/Public/16.0.0/ucd/Unihan.zip', 'b8f000df69de7828d21326a2ffea462b04bc7560022989f7cc704f10521ef3e0', ['Unihan_Readings.txt'], 'href="https://www.unicode.org/license.txt"'],
+    // v1.2.0 adds two more English-table sources: the CLDR annotations and Open Multilingual Wordnet.
+    ['https://github.com/unicode-org/cldr', '1b98531561a28455c66522b7fdff24718433472a', ['common/annotations/en.xml', 'common/annotations/yue.xml', 'common/annotations/zh_Hant_HK.xml'], 'href="https://www.unicode.org/license.txt"'],
+    ['https://github.com/omwn/omw-data', '406bf83b3c507a3d1f26e88252d5d66893fd36bf', ['wns/eng/wn-data-eng.tab', 'wns/cwn/wn-data-qcn.tab', 'wns/cow/wn-data-cmn.tab'], 'href="https://wordnet.princeton.edu/license-and-commercial-use"'],
   ]) {
     // Every value must sit in the same list item or paragraph as its repository link. The Rime
     // repository is linked twice (NewYale and the lexicon list), so every link is tried.
@@ -181,9 +185,22 @@ test('site publishes usable attribution, 404, CSP and local favicon', async () =
   ].join('\n');
   assert.deepEqual(preBlocks('<pre>Apache License\n'), [APACHE]);
   assert.deepEqual(preBlocks('<pre>UNICODE LICENSE V3\n'), [UNICODE]);
-  // The counts stay bound to the part of the table they describe.
-  for (const part of ['3,012 項來自上游自家整理嘅 MIT 表', '1,506 項（log-prob 低過 -3.40，分佈喺 1,218 個 key）'])
+  // The counts stay bound to the part of the table they describe, and the parts add up to the
+  // whole English table.
+  for (const part of ['18,281 個 key／48,727 項', '3,176 項來自上游自家整理嘅 MIT 表', '559 項（log-prob -2.55 同 -2.68）', '43,813 項（log-prob -2.95 至 -3.90）', '1,179 項（log-prob -4.35 至 -5.98）'])
     assert.ok(attribution.includes(part), `attribution is missing the English table part ${part}`);
+  assert.equal(3176 + 559 + 43813 + 1179, 48727);
+  // The restored abbreviation groups and the v1.2.0 records add up to the shipped lexicon.
+  assert.match(attribution, /423,900 個單字項/);
+  assert.match(attribution, /20,972 個 <code>@CI:<\/code> 組（27,970 個單字項）/);
+  assert.match(attribution, /451,870 個單字項/);
+  assert.equal(423900 + 27970, 451870);
+  // The WordNet license requires its notice on every copy: the page reproduces all three verbatim.
+  const wordnet = preBlocks('<pre>WordNet Release 3.0\n');
+  assert.equal(wordnet.length, 1);
+  for (const line of ['WordNet 3.0 Copyright 2006 by Princeton University. All rights reserved.',
+    'Chinese WordNet Copyright 2007-2010 by the CWN group, Academia Sinica.', 'Chinese Open Wordnet Copyright 2013, 2014 by Francis Bond and Shan Wang.'])
+    assert.ok(wordnet[0].includes(line), `the WordNet notice is missing: ${line}`);
   // Each English-table source states the change made to it, in its own paragraph.
   const paragraph = anchor => attribution.slice(attribution.indexOf(anchor), attribution.indexOf(anchor) + 1500);
   assert.match(paragraph('<code>Unihan_Readings.txt</code>'), /過濾字義[^。]*香港標準字形/);

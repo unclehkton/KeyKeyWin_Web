@@ -23,6 +23,10 @@ use crate::klm::{LexiconStore, ENGLISH_KEY_PREFIX};
 
 /// Upstream `BLENDED_MAX_KEY_LEN` / `BLENDED_TOKEN_MAX_LEN`.
 const BLENDED_TOKEN_MAX_LEN: usize = 64;
+/// Upstream's bound on the `@E:` prefix scan (`lookup_english_translation_candidates`). The
+/// v1.0.38 cap of 48 groups cannot reach a common word that sorts behind many rarer ones in the
+/// v1.2.0 English table.
+const ENGLISH_PREFIX_SCAN_GROUPS: usize = 192;
 
 const CANGJIE_TABLES: [&str; 2] = ["Generic-cj-cin", "Generic-cj5-hk-cin"];
 
@@ -554,7 +558,7 @@ impl Engine {
         if !allow_prefix || pat.len() < 2 {
             return out;
         }
-        let groups = self.lexicon.find_unigrams_by_prefix(&exact, 48);
+        let groups = self.lexicon.find_unigrams_by_prefix(&exact, ENGLISH_PREFIX_SCAN_GROUPS);
         let mut scored: Vec<(f32, usize, String, String)> = Vec::new();
         for (query, hits) in groups {
             if query == exact {

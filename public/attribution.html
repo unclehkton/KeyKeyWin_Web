@@ -8,7 +8,7 @@
   <meta name="color-scheme" content="light dark">
   <meta name="referrer" content="no-referrer">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23242424'/%3E%3Ctext x='32' y='46' text-anchor='middle' font-size='42' fill='white'%3EK%3C/text%3E%3C/svg%3E">
-  <meta name="description" content="KeyKey 網頁輸入法嘅碼表、詞庫與軟件授權鳴謝：NewYale（MIT / CC BY 4.0）、RelaxHK（MIT）、OpenVanilla 同 Jackchows/Cangjie5 倉頡碼表（MIT）、英譯表嘅 Unihan（Unicode License v3）同 OpenCC HKVariants（Apache-2.0）出處、HKCanCor 語料（CC BY 4.0）、智慧粵語詞庫同引擎原碼嘅出處、固定版本、SHA-256 digest，以及 bundled brotli-decompressor（BSD-3-Clause）嘅授權全文。">
+  <meta name="description" content="KeyKey 網頁輸入法嘅碼表、詞庫與軟件授權鳴謝：NewYale（MIT / CC BY 4.0）、RelaxHK（MIT）、OpenVanilla 同 Jackchows/Cangjie5 倉頡碼表（MIT）、英譯表嘅 Unihan 同 Unicode CLDR（Unicode License v3）、Open Multilingual Wordnet（WordNet Permissive License）同 OpenCC（Apache-2.0）出處、HKCanCor 語料（CC BY 4.0）、智慧粵語詞庫同引擎原碼嘅出處、固定版本、SHA-256 digest，以及 bundled brotli-decompressor（BSD-3-Clause）嘅授權全文。">
   <link rel="canonical" href="https://keykeyweb.pages.dev/attribution.html">
   <meta name="robots" content="index,follow">
   <link rel="stylesheet" href="./style.css">
@@ -20,7 +20,7 @@
     <a href="./">返打字頁</a>
     <h1>碼表、詞庫及軟件授權鳴謝</h1>
     <p>本專案參照 <a href="https://github.com/keithligh/KeyKeyWin" data-upstream-link>KeyKeyWin</a> <span data-upstream-reference>KeyKeyWin 上游版本</span>（MIT，© Keith Li）。網站發佈嘅碼表同詞庫由呢個 release 轉換；wasm 引擎大部分模組亦取自呢個 release，但 <code>viterbi.rs</code> 同 <code>mandarin.rs</code> 仍屬 <code>v1.0.25</code>，逐檔版本見下。</p>
-    <p>本專案並非 KeyKeyWin 或 NewYale 官方產品。原始 .cin 不隨網站發佈；以下 JSON 從 KeyKeyWin 固定 commit <code>d83420cecfd311a9c37d25d1de03665013eae2b3</code> 轉換（<code>NewYale.cin</code> 同 <code>Relaxhk.cin</code> 自 <code>v1.0.38</code> 起未改）。輸入碼正規化為小寫，保留每個 key 內候選次序；單字候選壓成字串，其餘保留陣列。智慧粵語詞庫由 <code>v1.0.38</code> 嘅 <code>.klm</code> 重新打包（上游 <code>v1.1.1</code> 同 <code>v1.1.3</code> 冇重煮詞庫），wasm 引擎模組則來自 <code>d83420c</code>；例外係 <code>viterbi.rs</code> 同 <code>mandarin.rs</code>，來自 commit <code>173027760a8b74ce9faa15d76505c5f7abc90266</code>（<code>v1.0.25</code>）。原始 <code>.cin</code> 同原始 <code>.klm</code> 都唔入庫、唔隨網站發佈。</p>
+    <p>本專案並非 KeyKeyWin 或 NewYale 官方產品。原始 .cin 不隨網站發佈；以下 JSON 從 KeyKeyWin 固定 commit <code>ed8f796936f5c8e056307372b11a5f37896f2f06</code>（release <code>v1.2.1</code>）轉換（<code>NewYale.cin</code> 同 <code>Relaxhk.cin</code> 自 <code>v1.0.38</code> 起未改）。輸入碼正規化為小寫，保留每個 key 內候選次序；單字候選壓成字串，其餘保留陣列。智慧粵語詞庫由上游 <code>v1.2.0</code> 嘅 <code>.klm</code> 重新打包，並由 <code>v1.0.38</code> 嘅 <code>.klm</code> 補回上游 v1.2.0 刪走嘅 <code>@CI:</code> 簡拼組（原因見下）；wasm 引擎模組則來自 <code>ed8f796936f5c8e056307372b11a5f37896f2f06</code>；例外係 <code>viterbi.rs</code> 同 <code>mandarin.rs</code>，來自 commit <code>173027760a8b74ce9faa15d76505c5f7abc90266</code>（<code>v1.0.25</code>）。原始 <code>.cin</code> 同原始 <code>.klm</code> 都唔入庫、唔隨網站發佈。</p>
     <h2>新耶魯 NewYale</h2>
     <p><a href="https://github.com/keithligh/KeyKeyWin/blob/d83420cecfd311a9c37d25d1de03665013eae2b3/DataTables/NewYale.cin">原始 NewYale.cin</a>，SHA-256：<code>96490cf63fdc0b373b754fbd6c2f7742d8b5972221b3bed51484ffe2b99e2b1a</code>。原檔有 2,488 個 key、27,050 個唔同嘅字、179,651 條 <code>%chardef</code> 定義。</p>
     <p>Keith Li (2026) 的產生器、音韻規則與編製採 <a href="https://opensource.org/license/mit">MIT</a>；改編資料同時須遵守 <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> 鳴謝條款。NewYale 原檔註明以下語料：</p>
@@ -33,8 +33,8 @@
     <p><a href="https://github.com/keithligh/KeyKeyWin/blob/d83420cecfd311a9c37d25d1de03665013eae2b3/DataTables/Relaxhk.cin">原始 Relaxhk.cin</a>，作者 Keith Li，KeyKeyWin MIT 授權。上游固定 commit 嘅原檔（LF 換行）SHA-256 係 <code>be07322e6a486493b8b6922fea4f1ec9e2abdb8741038642958393fc657f6411</code>。</p>
     <p>本專案建置用嘅 <code>data-src/Relaxhk.cin</code> 係上述原檔加 CRLF 換行嘅副本（內容逐字相同，只差行尾），SHA-256 <code>020a0bf86e7e1f770b4e64e5db16fd90fd9b660cd27fa8a6ec09bb53c3a2b151</code>；建置腳本 pin 呢個副本。上游同一 commit 嘅 <a href="https://github.com/keithligh/KeyKeyWin/blob/d83420cecfd311a9c37d25d1de03665013eae2b3/THIRD_PARTY_NOTICES.md">THIRD_PARTY_NOTICES.md</a> 記載 <code>38fa2386252ac5c8f7501f6ac015c7fa41f93baff7d115ba54f2935025bfc17b</code>，同原檔及本專案副本都唔符。</p>
     <h2>智慧粵語 SmartCantonese（詞庫同引擎）</h2>
-    <p>整句引擎嘅粵語解碼模組同詞庫來自 <a href="https://github.com/keithligh/KeyKeyWin/tree/d83420cecfd311a9c37d25d1de03665013eae2b3/EngineRust/src">KeyKeyWin</a>。網頁版隨站發佈 <code>data/smartcantonese.wasm</code>：<code>cantonese.rs</code>、<code>klm.rs</code>、<code>cin.rs</code>、<code>tc2sc.rs</code>、<code>hkscs.rs</code>、<code>atomic_io.rs</code> 由 commit <code>d83420cecfd311a9c37d25d1de03665013eae2b3</code>（release <code>v1.1.3</code>，MIT，© Keith Li）逐位元組照抄；<code>viterbi.rs</code>、<code>mandarin.rs</code> 由 commit <code>173027760a8b74ce9faa15d76505c5f7abc90266</code>（release <code>v1.0.25</code>）逐位元組照抄。上游 v1.0.25 之後有改動呢兩個檔，但只涉及網頁未啟用嘅 Shift 切換原文救援同漢語拼音路徑；同步 <code>mandarin.rs</code> 仲要加入新版 <code>pinyin.rs</code> 同網站唔發佈嘅 <code>@P:</code> 詞庫表，所以維持 pin 喺 <code>v1.0.25</code>。上游 v1.1.1 同 v1.1.3 嘅前綴連續性、死鍵拒絕、bigram 修正同混模式前綴補完改動喺 <code>engine.rs</code>（網頁唔 vendor 呢個 Windows 驅動），網頁版按各 driver 嘅現有結構移植：混模式嘅前綴補完同 bigram context 喺 <code>src/blended.rs</code>，查表模式嘅死鍵拒絕喺 <code>public/core.js</code>，讀音提示喺 <code>src/api.rs</code>。SHA-256 對照見 <code>engine/upstream/NOTICE.md</code>。只有兩處 Windows 相依換咗等價實作：SQLite 學習紀錄改成本頁記憶體 cache，Win32 記憶體映射改為一次性讀入。</p>
-    <p>網站發佈嘅 <code>data/smartcantonese.lex</code>（5,429,370 bytes）由上游詞庫 <code>KeyKeyLexicon.klm</code> 重新打包而成。原始檔 47,537,328 bytes，SHA-256 <code>bfa68b2fd5392af780c60e82c3dddc71a4b6a5f06a6d4d1090cedfc663e8d318</code>，詞庫版本字串 <code>1.0.38-win11-2026-keykeyweb</code>，由上游 release <code>v1.0.38</code> 嘅 <code>KeyKeyWin-Portable-1.0.38-win11.zip</code>（SHA-256 <code>7646a3a385be5bf071d0197b7f436a6e5289727fb7205f9c48d0cd4042050741</code>）抽出；上游 <code>v1.1.1</code> 同 <code>v1.1.3</code> 只改引擎行為，冇重煮詞庫，所以詞庫資料仍然係呢個版本。改動內容只有三項：① 只保留粵語單字組（<code>@C:</code>、<code>@CT:</code>、<code>@CR:</code>、<code>@CP:</code>、<code>@CI:</code>）、粵語 bigram 同英譯表（<code>@E:</code>），共 466,533 個單字項、11,106 條 bigram；② 用上游同一個序列化器重新寫出；③ 加入上游 <code>Generic-NewYale-cin</code> 對照組（2,488 個 key），令新耶魯方案可以喺網頁用。上游 v1.0.38 新增嘅漢語拼音表（<code>@P:</code>、<code>@PT:</code>、<code>@PR:</code>）唔屬粵語子集，所以唔會隨網站發佈。冇刪減候選、冇量化、冇改頻率同次序。原始 <code>.klm</code> 唔入庫、唔隨網站發佈，只在建置時讀取並校驗 SHA-256。</p>
+    <p>整句引擎嘅粵語解碼模組同詞庫來自 <a href="https://github.com/keithligh/KeyKeyWin/tree/ed8f796936f5c8e056307372b11a5f37896f2f06/EngineRust/src">KeyKeyWin</a>。網頁版隨站發佈 <code>data/smartcantonese.wasm</code>：<code>cantonese.rs</code>、<code>klm.rs</code>、<code>cin.rs</code>、<code>tc2sc.rs</code>、<code>hkscs.rs</code>、<code>atomic_io.rs</code> 由 commit <code>ed8f796936f5c8e056307372b11a5f37896f2f06</code>（release <code>v1.2.1</code>，MIT，© Keith Li）逐位元組照抄；<code>viterbi.rs</code>、<code>mandarin.rs</code> 由 commit <code>173027760a8b74ce9faa15d76505c5f7abc90266</code>（release <code>v1.0.25</code>）逐位元組照抄。上游 v1.0.25 之後有改動呢兩個檔，但只涉及網頁未啟用嘅 Shift 切換原文救援同漢語拼音路徑，而上游 v1.1.3 至 v1.2.1 期間冇再改；同步 <code>mandarin.rs</code> 仲要加入新版 <code>pinyin.rs</code> 同網站唔發佈嘅 <code>@P:</code> 詞庫表，所以維持 pin 喺 <code>v1.0.25</code>。上游 v1.1.1 至 v1.2.1 嘅行為改動（前綴連續性、死鍵拒絕、bigram 修正、混模式前綴補完、Space 翻頁、粵拼標註同簡拼／懶音預設開）喺 <code>engine.rs</code> 同 <code>cantonese.rs</code>，前者係網頁唔 vendor 嘅 Windows 驅動，網頁版按各 driver 嘅現有結構移植：混模式嘅前綴補完、bigram context 同英譯前綴掃描喺 <code>src/blended.rs</code>，查表模式嘅死鍵拒絕喺 <code>public/core.js</code>，讀音提示同粵拼標註（用上游 <code>format_cantonese_candidate_jyutping</code>）喺 <code>src/api.rs</code>，Space 翻頁喺 <code>public/app.js</code>，簡拼／懶音預設喺 <code>public/smart.js</code> 同 worker。SHA-256 對照見 <code>engine/upstream/NOTICE.md</code>。只有兩處 Windows 相依換咗等價實作：SQLite 學習紀錄改成本頁記憶體 cache，Win32 記憶體映射改為一次性讀入。</p>
+    <p>網站發佈嘅 <code>data/smartcantonese.lex</code>（5,252,802 bytes）由上游詞庫 <code>KeyKeyLexicon.klm</code> 重新打包而成。原始檔係上游 release <code>v1.2.0</code> 嘅 <code>KeyKeyWin-Portable-1.2.0-win11.zip</code>（SHA-256 <code>41a6de0dfa095871cdabc4313e8f214ce98c5b26fb231ccf405eaad8c1ea86dd</code>）入面嘅 <code>KeyKeyLexicon.klm</code>（45,260,080 bytes，SHA-256 <code>72bd3453418a76918767e8fdca5e1e35124e764f10904a07bee995b1cf0c1b8d</code>）。上游 <code>v1.2.1</code> 嘅同名檔有相同嘅粵語同英譯紀錄。詞庫版本字串 <code>1.2.0-win11-2026-keykeyweb</code>。上游 v1.2.0 重煮詞庫：加入約兩萬條口語香港粵語 bigram（bigram 由 11,106 條增至 31,166 條）同 18,281 個英譯詞，同時刪去 <code>@CI:</code> 簡拼索引入面低頻嘅尾段。冇咗呢段，簡拼輸入會失去大部分詞語，所以本網站做咗四項改動：① 只保留粵語單字組（<code>@C:</code>、<code>@CT:</code>、<code>@CR:</code>、<code>@CP:</code>、<code>@CI:</code>）、粵語 bigram 同英譯表（<code>@E:</code>），即 v1.2.0 檔入面嘅 423,900 個單字項同 31,166 條 bigram；② 由上游 release <code>v1.0.38</code> 嘅 <code>KeyKeyLexicon.klm</code>（47,537,328 bytes，SHA-256 <code>bfa68b2fd5392af780c60e82c3dddc71a4b6a5f06a6d4d1090cedfc663e8d318</code>）補回被刪嘅 20,972 個 <code>@CI:</code> 組（27,970 個單字項），每組嘅 bytes 同分數都同原檔完全相同，所以發佈詞庫共有 451,870 個單字項；③ 用上游同一個序列化器重新寫出；④ 加入上游 <code>Generic-NewYale-cin</code> 對照組（2,488 個 key），令新耶魯方案可以喺網頁用。v1.2.0 檔入面嘅紀錄冇刪減、冇量化、冇改頻率同次序。上游嘅漢語拼音表（<code>@P:</code>、<code>@PT:</code>、<code>@PR:</code>）唔屬粵語子集，所以唔會隨網站發佈。原始 <code>.klm</code> 唔入庫、唔隨網站發佈，只在建置時讀取並校驗 SHA-256。</p>
     <p>詞庫內粵語讀音由上游過濾同正規化。發佈詞庫真正保留嘅語料來源如下，每項列出 repository、固定 commit、檔名、授權同上游 SHA-256：</p>
     <ul>
       <li><a href="https://github.com/rime/rime-cantonese">rime/rime-cantonese</a> @ <code>259f0e48bba840c3a2e0d117539e96937f3d89bc</code>：<code>jyut6ping3.chars.dict.yaml</code>（SHA-256 <code>9b053a594c80eae76545bcdd83239884a49b1ba48b89ca0ab9e8daac79f33013</code>）同 <code>jyut6ping3.words.dict.yaml</code>（SHA-256 <code>54d174ad2bb997e4a678b7b076b84e4dc5914481b32467cdea3b43e88b7d5474</code>），<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>。鳴謝 Cantonese Computational Linguistics Infrastructure Development Workgroup (CanCLID) 同 Rime Cantonese contributors；不表示他們認可本專案。</li>
@@ -43,12 +43,12 @@
       <li><a href="https://github.com/raptorkwok/cantonese-traditional-chinese-parallel-corpus">Cantonese-Traditional Chinese Parallel Corpus（CTCPC）</a>，鏡像喺 <a href="https://github.com/jacksonllee/pycantonese">jacksonllee/pycantonese</a> @ <code>3d729c01e53f6056cb1c6c527953837e9a106147</code>：<code>src/pycantonese/data/ctcpc/sents.json</code>（SHA-256 <code>7538e16c0cce9016731f238062c76304a5cb1154850cb7387fbe44c9b14f60cb</code>），<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>。</li>
       <li><a href="https://github.com/CanCLID/expressions">CanCLID/expressions</a> @ <code>16a80e6c14b9f00c767dff4910b04579f8ee136c</code>：<code>constructions/list3.txt</code>（SHA-256 <code>b61d9326e2b3c42760f0085c4f97ecf42aa329a37bb977cce4b806abc167fe2f</code>）、<code>constructions/list4.txt</code>（SHA-256 <code>f10dd20f0e7b64e001c49ebe64d1e2a90ae0bbf1d75baac3e6f06ea961d36d12</code>）同 <code>constructions/negation.txt</code>（SHA-256 <code>a4397637ab2ff31f9df71d2fb7203f1fa3895925252e66e287abf53c2937c95b</code>），<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>。</li>
     </ul>
-    <p><strong>改動（Changes Made）</strong>：上游將上述語料過濾同正規化做 canonical Jyutping 單字（unigram）、聲調索引、<code>@CI:</code> 縮寫、反查同 compound bigram 紀錄，並以 HKCanCor 嘅會話分詞 token 計數連同 CTCPC 校準口語香港粵語詞組概率同 <code>@CI:</code> 排名。本網站只保留粵語命名空間同 <code>@E:</code>，用上游同一個序列化器重新寫出，冇刪減候選、冇量化、冇改排序。</p>
-    <p>上游 <a href="https://github.com/keithligh/KeyKeyWin/blob/d83420cecfd311a9c37d25d1de03665013eae2b3/THIRD_PARTY_NOTICES.md">THIRD_PARTY_NOTICES.md</a> 另列嘅其他語料，只用嚟煮上游詞庫入面網站冇發佈嘅部分，所以唔喺上面列出：OpenCC 嘅繁簡轉換表、Unihan 嘅普通話讀音欄位、普通話同注音詞庫、聯想詞，以及速成同筆畫碼表。Unihan 同 OpenCC 另有部分用喺英譯表，已喺<a href="#english-table-sources">下面「英譯表來源」一節</a>列出。</p>
+    <p><strong>改動（Changes Made）</strong>：上游將上述語料過濾同正規化做 canonical Jyutping 單字（unigram）、聲調索引、<code>@CI:</code> 縮寫、反查同 compound bigram 紀錄，並以 HKCanCor 嘅會話分詞 token 計數同句內相鄰詞對詞嘅 bigram（正規化做而家香港粵語寫法）連同 CTCPC 校準口語香港粵語詞組概率、句子銜接同 <code>@CI:</code> 排名。本網站只保留粵語命名空間同 <code>@E:</code>，用上游同一個序列化器重新寫出；v1.2.0 檔入面嘅紀錄冇刪減候選、冇量化、冇改排序。</p>
+    <p>上游 <a href="https://github.com/keithligh/KeyKeyWin/blob/ed8f796936f5c8e056307372b11a5f37896f2f06/THIRD_PARTY_NOTICES.md">THIRD_PARTY_NOTICES.md</a> 另列嘅其他語料，只用嚟煮上游詞庫入面網站冇發佈嘅部分，所以唔喺上面列出：OpenCC 嘅繁簡轉換表入面淨係用嚟煮普通話詞庫嘅部分、Unihan 嘅普通話讀音欄位、普通話同注音詞庫、聯想詞，以及速成同筆畫碼表。Unihan、Unicode CLDR、Open Multilingual Wordnet 同 OpenCC 另有部分用喺英譯表，已喺<a href="#english-table-sources">下面「英譯表來源」一節</a>列出。</p>
     <h2>混 BlendedMixed（倉頡同英譯）</h2>
-    <p>混模式嘅規則（倉頡優先鎖定、粵語簡拼、英文即時對譯、電郵／網址／數字連打、<code>zx</code> 前綴、精準倉頡碼後嘅 3–4 碼前綴補完）來自上游 <code>EngineRust/src</code> 嘅 commit <code>d83420cecfd311a9c37d25d1de03665013eae2b3</code>（release <code>v1.1.3</code>）。網頁版嘅 <code>src/blended.rs</code> 只做瀏覽器接駁，唔另寫一套排序規則。</p>
-    <p>倉頡碼表 <code>data/blended-cangjie.lex</code>（703,885 bytes）由上游詞庫內嵌嘅 <code>Generic-cj-cin</code>（58,092 個 key／70,930 項）同 <code>Generic-cj5-hk-cin</code>（108,049 個 key／132,369 項）抽出，用同一個序列化器重新寫出並經 Brotli 壓縮，只在用戶第一次切去混模式時下載。兩個倉頡碼表另有佢哋自己嘅 MIT 鳴謝，全文存喺<a href="#cangjie-tables">下面「倉頡碼表來源」一節</a>。</p>
-    <p>英譯表 <code>data/english.json</code>（56,541 bytes，2,004 個 key／4,518 項）由同一個 <code>@E:</code> 詞庫命名空間抽出，只供查表模式使用；智慧粵語同混模式直接查 wasm 內嘅 <code>@E:</code> 表。表內容由兩部分組成：3,012 項來自上游自家整理嘅 MIT 表（log-prob -1.10 至 -2.80）；其餘 1,506 項（log-prob 低過 -3.40，分佈喺 1,218 個 key）係由 Unihan <code>kDefinition</code> 抽出、經 OpenCC <code>HKVariants.txt</code> 映射至香港標準字形嘅單字英譯。出處、授權同授權全文見<a href="#english-table-sources">下面「英譯表來源」一節</a>。英譯開關預設關，只留喺今次開頁嘅記憶，關頁即忘。</p>
+    <p>混模式嘅規則（倉頡優先鎖定、粵語簡拼、英文即時對譯、電郵／網址／數字連打、<code>zx</code> 前綴、精準倉頡碼後嘅 3–4 碼前綴補完）來自上游 <code>EngineRust/src</code> 嘅 commit <code>ed8f796936f5c8e056307372b11a5f37896f2f06</code>（release <code>v1.2.1</code>）。網頁版嘅 <code>src/blended.rs</code> 只做瀏覽器接駁，唔另寫一套排序規則。</p>
+    <p>倉頡碼表 <code>data/blended-cangjie.lex</code>（703,593 bytes）由上游詞庫內嵌嘅 <code>Generic-cj-cin</code>（58,092 個 key／70,930 項）同 <code>Generic-cj5-hk-cin</code>（108,049 個 key／132,369 項）抽出，用同一個序列化器重新寫出並經 Brotli 壓縮，只在用戶第一次切去混模式時下載。兩個倉頡碼表另有佢哋自己嘅 MIT 鳴謝，全文存喺<a href="#cangjie-tables">下面「倉頡碼表來源」一節</a>。</p>
+    <p>英譯表 <code>data/english.json</code>（669,825 bytes，18,281 個 key／48,727 項）由同一個 <code>@E:</code> 詞庫命名空間抽出，只供查表模式使用；智慧粵語同混模式直接查 wasm 內嘅 <code>@E:</code> 表。以項計，全表由四層組成：3,176 項來自上游自家整理嘅 MIT 表（log-prob -1.10 至 -1.55）；559 項（log-prob -2.55 同 -2.68）來自 Unicode CLDR <code>release-49-1</code> 嘅英文、粵語同香港繁體標註；43,813 項（log-prob -2.95 至 -3.90）來自 Open Multilingual Wordnet（Princeton WordNet 3.0、中央研究院中文詞網 CWN 同新加坡南洋理工大學 COW），經 OpenCC <code>STCharacters.txt</code>、<code>STPhrases.txt</code> 同 <code>HKPhrases.txt</code> 轉成香港標準字形；其餘 1,179 項（log-prob -4.35 至 -5.98）係由 Unihan <code>kDefinition</code> 抽出、經 OpenCC <code>HKVariants.txt</code> 映射至香港標準字形嘅單字英譯。出處、授權同授權全文見<a href="#english-table-sources">下面「英譯表來源」一節</a>。英譯開關預設關，只留喺今次開頁嘅記憶，關頁即忘。</p>
     <p><code>hkscs.rs</code> 嘅 HKSCS-2016 碼位表部分源自 <a href="https://encoding.spec.whatwg.org/index-big5.txt">WHATWG Encoding Standard <code>index-big5.txt</code></a>（SHA-256 <code>08e24270c8e95d998c994c03f907e972480dc01f58743e078654cc466203c8ff</code>），以 <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a> 公眾領域貢獻釋出。上游 <code>hkscs.rs</code> 由呢個表抽出 HKSCS-2016 碼位，再合併 HKSCS-2004、Windows CP950 ETen 擴充同香港日常粵語用字，並略過 Private Use Area 碼位，組成 4,795 個碼位嘅對照表；檔頭已註明來源同 SHA-256。本網站將 <code>hkscs.rs</code> 逐位元組照抄，隨 <code>data/smartcantonese.wasm</code> 嘅引擎原檔編譯。</p>
     <h2 id="cangjie-tables">倉頡碼表來源：OpenVanilla 同 Cangjie5（MIT）</h2>
     <p><code>Generic-cj-cin</code>（倉頡三代）源自 <a href="https://github.com/openvanilla/OpenVanilla">openvanilla/OpenVanilla</a> @ <code>4a5ccb74df46db6872353456acd6dae8de73651b</code>：上游以 <code>DataTables/cj.cin</code>（SHA-256 <code>3209aeee3c16f31a26275299e2f1a61e7d3ae0b42037dc571d64755fd4790c60</code>）作為基礎，再合併 <code>DataTables/cj-ext.cin</code>（SHA-256 <code>9304afe835bdfa530596e1e67a39a04b4bfdfd61b4800b2a11644a5e244f6a23</code>），合併時略過 Private Use Area 碼位同重複項；本網站將合併後嘅碼表重新序列化。授權為 <a href="https://opensource.org/license/mit">MIT</a>，全文如下：</p>
@@ -95,8 +95,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.</pre>
-    <h2 id="english-table-sources">英譯表來源：Unihan 同 OpenCC（Unicode-3.0 / Apache-2.0）</h2>
-    <p>英譯表係 <code>@E:</code> 命名空間嘅英文對譯表，隨 <code>data/smartcantonese.lex</code> 發佈，並導出成 <code>data/english.json</code>。以項計，全表 4,518 項分佈喺 2,004 個 key，由兩部分組成：3,012 項來自上游自家整理嘅 MIT 表（log-prob -1.10 至 -2.80）；1,506 項（log-prob 低過 -3.40，分佈喺 1,218 個 key）係由 Unihan <code>kDefinition</code> 抽出、經 OpenCC 映射至香港標準字形嘅單字英譯。</p>
+    <h2 id="english-table-sources">英譯表來源：Unihan、Unicode CLDR、Open Multilingual Wordnet 同 OpenCC（Unicode-3.0 / WordNet Permissive License / Apache-2.0）</h2>
+    <p>英譯表係 <code>@E:</code> 命名空間嘅英文對譯表，隨 <code>data/smartcantonese.lex</code> 發佈，並導出成 <code>data/english.json</code>。以項計，全表 48,727 項分佈喺 18,281 個 key，由四層組成：3,176 項來自上游自家整理嘅 MIT 表；559 項來自 Unicode CLDR；43,813 項來自 Open Multilingual Wordnet；1,179 項係由 Unihan <code>kDefinition</code> 抽出、經 OpenCC 映射至香港標準字形嘅單字英譯。</p>
+    <p>OpenCC 部分：字形正規化取自 <a href="https://github.com/BYVoid/OpenCC">BYVoid/OpenCC</a> @ <code>4a864b33bb70ebd3254a05e332e8a8c64d3895b5</code> 嘅 <code>data/dictionary/HKVariants.txt</code>（SHA-256 <code>e5cd4345303224587102f2c9e4d2b67d2b7e349c6ce9152e4a118f4656cf7302</code>），以及 <code>data/dictionary/STCharacters.txt</code>（SHA-256 <code>a0ca1601c70648cf48b33c3c6210ccbecc5c7eead4b4c3daf76587ba2c03582b</code>）、<code>data/dictionary/STPhrases.txt</code>（SHA-256 <code>0a429c3c4cdba6d7a6fb773f20dca4d53c167c7d019bea05e14b5d24a22dea61</code>）同 <code>data/dictionary/HKPhrases.txt</code>（SHA-256 <code>eaaa5f725384aced0f8d8300d9da45a1cc00a9a988141a5e16705f7ee222a20a</code>）。上游改動：Unihan 部分只用 <code>HKVariants.txt</code> 嘅單字對單字香港異體字映射嚟揀每個候選嘅字形，另加三個手寫覆寫（裡→裏、衛→衞、麵→麪）；Wordnet 部分用 <code>STCharacters.txt</code> 同 <code>STPhrases.txt</code> 將簡體字轉做繁體，再用 <code>HKPhrases.txt</code> 轉做香港用字。OpenCC 其餘嘅繁簡轉換表唔隨網站發佈。版權屬 Carbo Kuo (BYVoid) 同 OpenCC contributors。授權為 <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License, Version 2.0</a>，全文如下：</p>
     <p>Unihan 部分：Unicode Consortium 嘅 Unihan 資料庫，<a href="https://www.unicode.org/Public/16.0.0/ucd/Unihan.zip">Unihan.zip</a>（SHA-256 <code>b8f000df69de7828d21326a2ffea462b04bc7560022989f7cc704f10521ef3e0</code>），用其中成員 <code>Unihan_Readings.txt</code>。本網站只發佈由 <code>kDefinition</code> 欄位（英文字義）導出嘅部分，唔發佈普通話讀音欄位。上游改動：過濾字義，刪去括號同地名、人名、古義等子句，只保留乾淨嘅小寫單字英譯，並將每個候選字映射至香港標準字形；本網站將呢個表原封不動重新序列化。授權為 <a href="https://www.unicode.org/license.txt">Unicode License v3</a>，全文如下：</p>
     <pre>UNICODE LICENSE V3
 
@@ -137,7 +138,6 @@ Except as contained in this notice, the name of a copyright holder shall
 not be used in advertising or otherwise to promote the sale, use or other
 dealings in these Data Files or Software without prior written
 authorization of the copyright holder.</pre>
-    <p>OpenCC 部分：字形正規化取自 <a href="https://github.com/BYVoid/OpenCC">BYVoid/OpenCC</a> @ <code>4a864b33bb70ebd3254a05e332e8a8c64d3895b5</code> 嘅 <code>data/dictionary/HKVariants.txt</code>（SHA-256 <code>e5cd4345303224587102f2c9e4d2b67d2b7e349c6ce9152e4a118f4656cf7302</code>）。上游改動：只用佢嘅單字對單字香港異體字映射嚟揀每個 Unihan 候選嘅字形，另加三個手寫覆寫（裡→裏、衛→衞、麵→麪）；OpenCC 嘅繁簡轉換表唔隨網站發佈。版權屬 Carbo Kuo (BYVoid) 同 OpenCC contributors。授權為 <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License, Version 2.0</a>，全文如下：</p>
     <pre>Apache License
 Version 2.0, January 2004
 http://www.apache.org/licenses/
@@ -193,6 +193,99 @@ You may add Your own copyright statement to Your modifications and may provide a
 9. Accepting Warranty or Additional Liability. While redistributing the Work or Derivative Works thereof, You may choose to offer, and charge a fee for, acceptance of support, warranty, indemnity, or other liability obligations and/or rights consistent with this License. However, in accepting such obligations, You may act only on Your own behalf and on Your sole responsibility, not on behalf of any other Contributor, and only if You agree to indemnify, defend, and hold each Contributor harmless for any liability incurred by, or claims asserted against, such Contributor by reason of your accepting any such warranty or additional liability.
 
 END OF TERMS AND CONDITIONS</pre>
+    <p>Unicode CLDR 部分：英文同粵語對譯取自 <a href="https://github.com/unicode-org/cldr">unicode-org/cldr</a> release <code>release-49-1</code>（commit <code>1b98531561a28455c66522b7fdff24718433472a</code>）嘅 <code>common/annotations/en.xml</code>（SHA-256 <code>14d0e9bb5003c085250df4ac7bd7ba1e26d92e74174d7a3a2f42dc16e07fb155</code>）、<code>common/annotations/yue.xml</code>（SHA-256 <code>fb6fcfe4daf3a4dfd3a53f41551a65a84e56f3596f81c5eb5aa6698327d2945f</code>）同 <code>common/annotations/zh_Hant_HK.xml</code>（SHA-256 <code>95fb5bb683035b459a1f45636fc19900cf405c793ad9e0a2e37ef3b8b1536ca5</code>）。版權 <code>Copyright © 1991-2026 Unicode, Inc.</code>。上游改動：抽出英文日常物件標籤（<code>type="tts"</code>），直接配對粵語同香港繁體譯名，並以詞庫嘅粵語紀錄核對。授權為 <a href="https://www.unicode.org/license.txt">Unicode License v3</a>，全文同上面 Unihan 部分嘅授權全文相同。</p>
+    <p>Open Multilingual Wordnet 部分：英文同中文對譯取自 <a href="https://github.com/omwn/omw-data">omwn/omw-data</a> @ <code>406bf83b3c507a3d1f26e88252d5d66893fd36bf</code> 嘅 <code>wns/eng/wn-data-eng.tab</code>（Princeton WordNet 3.0，SHA-256 <code>d1409d88addcdb890b1606dd280b558cca4258b1f33bd580d54ed949daad1ede</code>）、<code>wns/cwn/wn-data-qcn.tab</code>（中央研究院中文詞網，SHA-256 <code>ffbd78a9c390a5c06538e7e431db8b1c5949787fb07611adfa230a22e6f8ca11</code>）同 <code>wns/cow/wn-data-cmn.tab</code>（Chinese Open Wordnet，SHA-256 <code>379fd2e41d3e1395f9f27cf23a39c6181849ffb4020c14a07ed2a4d4dd651122</code>）。上游改動：按同義詞集（synset）抽出小寫英文同中文譯名，用 OpenCC 轉成香港標準字形，並以詞庫紀錄核對。授權為 <a href="https://wordnet.princeton.edu/license-and-commercial-use">WordNet Permissive License</a>。呢個授權要求隨副本重現以下全文：</p>
+    <pre>WordNet Release 3.0
+
+This software and database is being provided to you, the LICENSEE, by
+Princeton University under the following license. By obtaining, using
+and/or copying this software and database, you agree that you have read,
+understood, and will comply with these terms and conditions:
+
+Permission to use, copy, modify and distribute this software and database
+and its documentation for any purpose and without fee or royalty is hereby
+granted, provided that you agree to comply with the following copyright
+notice and statements, including the disclaimer, and that the same appear
+on ALL copies of the software, database and documentation, including
+modifications that you make for internal use or for distribution.
+
+WordNet 3.0 Copyright 2006 by Princeton University. All rights reserved.
+
+THIS SOFTWARE AND DATABASE IS PROVIDED "AS IS" AND PRINCETON UNIVERSITY
+MAKES NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR IMPLIED. BY WAY OF
+EXAMPLE, BUT NOT LIMITATION, PRINCETON UNIVERSITY MAKES NO REPRESENTATIONS
+OR WARRANTIES OF MERCHANTABILITY OR FITNESS FOR ANY PARTICULAR PURPOSE OR
+THAT THE USE OF THE LICENSED SOFTWARE, DATABASE OR DOCUMENTATION WILL NOT
+INFRINGE ANY THIRD PARTY PATENTS, COPYRIGHTS, TRADEMARKS OR OTHER RIGHTS.
+
+The name of Princeton University or Princeton may not be used in
+advertising or publicity pertaining to distribution of the software and/or
+database. Title to copyright in this software, database and any associated
+documentation shall at all times remain with Princeton University and
+LICENSEE agrees to preserve same.
+
+---
+
+Chinese WordNet (CWN)
+
+This software and database is being provided to you, the LICENSEE, by
+the CWN group, Academia Sinica under the following license. By obtaining,
+using and/or copying this software and database, you agree that you have
+read, understood, and will comply with these terms and conditions:
+
+Permission to use, copy, modify and distribute this software and database
+and its documentation for any purpose and without fee or royalty is hereby
+granted, provided that you agree to comply with the following copyright
+notice and statements, including the disclaimer, and that the same appear
+on ALL copies of the software, database and documentation, including
+modifications that you make for internal use or for distribution.
+
+Chinese WordNet Copyright 2007-2010 by the CWN group, Academia Sinica.
+All rights reserved.
+
+THIS SOFTWARE AND DATABASE IS PROVIDED "AS IS" AND CWN group, Academia
+Sinica MAKES NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR IMPLIED. BY WAY
+OF EXAMPLE, BUT NOT LIMITATION, CWN group, Academia Sinica MAKES NO
+REPRESENTATIONS OR WARRANTIES OF MERCHANTABILITY OR FITNESS FOR ANY
+PARTICULAR PURPOSE OR THAT THE USE OF THE LICENSED SOFTWARE, DATABASE OR
+DOCUMENTATION WILL NOT INFRINGE ANY THIRD PARTY PATENTS, COPYRIGHTS,
+TRADEMARKS OR OTHER RIGHTS.
+
+The name of CWN group, Academia Sinica may not be used in advertising or
+publicity pertaining to distribution of the software and/or database.
+Title to copyright in this software, database and any associated
+documentation shall at all times remain with CWN group, Academia Sinica
+and LICENSEE agrees to preserve same.
+
+---
+
+Chinese Open WordNet (COW)
+
+This software and database is being provided to you, the LICENSEE under
+the following license. By obtaining, using and/or copying this software
+and database, you agree that you have read, understood, and will comply
+with these terms and conditions:
+
+Permission to use, copy, modify and distribute this software and database
+and its documentation for any purpose and without fee or royalty is hereby
+granted, provided that you agree to comply with the following copyright
+notice and statements, including the disclaimer, and that the same appear
+on ALL copies of the software, database and documentation, including
+modifications that you make for internal use or for distribution.
+
+Chinese Open Wordnet Copyright 2013, 2014 by Francis Bond and Shan Wang.
+All rights reserved.
+
+THIS SOFTWARE AND DATABASE IS PROVIDED "AS IS" AND WE MAKE NO
+REPRESENTATIONS OR WARRANTIES, EXPRESS OR IMPLIED. BY WAY OF EXAMPLE,
+BUT NOT LIMITATION, WE MAKE NO REPRESENTATIONS OR WARRANTIES OF
+MERCHANTABILITY OR FITNESS FOR ANY PARTICULAR PURPOSE OR THAT THE USE OF
+THE LICENSED SOFTWARE, DATABASE OR DOCUMENTATION WILL NOT INFRINGE ANY
+THIRD PARTY PATENTS, COPYRIGHTS, TRADEMARKS OR OTHER RIGHTS.
+
+Title to copyright in this software, database and any associated
+documentation shall at all times remain with the copyright holders and
+LICENSEE agrees to preserve same.</pre>
     <h2>MIT License，KeyKeyWin</h2>
     <pre>Copyright (c) 2026 Keith Li and KeyKeyWin Contributors.
 

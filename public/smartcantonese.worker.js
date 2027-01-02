@@ -8,10 +8,9 @@
 // thing: it holds published bytes, never keystrokes.)
 //
 // Message protocol (main -> worker):
-//   { type: 'reset', scheme, abbreviations, epoch, seq }
-//                                         start a fresh composer with the named scheme; when
-//                                         `abbreviations` is present it also sets the initial
-//                                         abbreviation switch
+//   { type: 'reset', scheme, abbreviations?, fuzzy?, pronunciation?, epoch, seq }
+//                                         start a fresh composer with the named scheme and the
+//                                         romanisation helpers; a flag left out keeps its value
 //   { type: 'key', cp, epoch, seq }        feed one Unicode code point
 //   { type: 'backspace', epoch, seq }      delete one character before the cursor
 //   { type: 'select', index, value, version, epoch, seq }
@@ -20,8 +19,11 @@
 //                                         character it showed
 //   { type: 'commit', raw, epoch, seq }    commit the composition (raw = the typed romanisation)
 //   { type: 'abbreviations', enabled, epoch, seq }
-//                                         switch the experimental initial abbreviations; the
-//                                         current composition is re-decoded at once
+//                                         switch the initial and mixed abbreviations together;
+//                                         the current composition is re-decoded at once
+//   { type: 'pronunciation', enabled, epoch, seq }
+//                                         show or hide the Jyutping annotation on Cantonese
+//                                         candidates
 //   { type: 'clear', epoch, seq }          drop the composition
 //   { type: 'passthrough', epoch, seq }    a key reached the document; drop the adjacent bigram
 //                                          context but keep the composition
@@ -69,6 +71,11 @@ let loaded = false;
 let scheme = SCHEME_IDS.newyale;
 let mode = 'smart';
 let english = false;
+let pronunciation = false;
+// The romanisation helpers the live composer was built with. Both start at the upstream v1.2.1
+// default, which the page's first reset confirms.
+let abbreviations = true;
+let fuzzy = false;
 // 'idle' | 'loading' | 'ready'. The sidecar is fetched once per Worker, and only for 混.
 let cangjieState = 'idle';
 let pendingReset = null;
@@ -206,12 +213,31 @@ function applyReset(message) {
   scheme = Object.hasOwn(SCHEME_IDS, message.scheme) ? SCHEME_IDS[message.scheme] : SCHEME_IDS.newyale;
   mode = message.mode === 'blended' ? 'blended' : 'smart';
   english = message.english === true;
-  if (typeof message.abbreviations === 'boolean')
-    wasm.kk_set_abbreviations(message.abbreviations ? 1 : 0);
+  pronunciation = message.pronunciation === true;
+  // A flag the message leaves out keeps its current value, which is the page default after load.
+  if (typeof message.abbreviations === 'boolean' || typeof message.fuzzy === 'boolean') {
+    if (typeof message.abbreviations === 'boolean') abbreviations = message.abbreviations;
+    if (typeof message.fuzzy === 'boolean') fuzzy = message.fuzzy;
+    setHelpers(abbreviations, fuzzy);
+  }
   wasm.kk_set_english(english ? 1 : 0);
+  call('kk_set_pronunciation', pronunciation ? 1 : 0);
   wasm.kk_set_mode(mode === 'blended' ? 1 : 0);
   const rc = wasm.kk_reset(scheme);
   if (rc !== 0) throw new Error(errorText() || `引擎重置失敗（${rc}）`);
+}
+
+// The page's one 簡拼 switch drives both upstream abbreviation helpers, and lazy-sound tolerance
+// is its own setting. A wasm module cached from before these exports existed ignores them, so an
+// old module keeps its v1.1.3 behaviour instead of trapping.
+function setHelpers(abbreviationsOn, fuzzyOn) {
+  call('kk_set_mixed_abbreviations', abbreviationsOn ? 1 : 0);
+  wasm.kk_set_abbreviations(abbreviationsOn ? 1 : 0);
+  call('kk_set_fuzzy', fuzzyOn ? 1 : 0);
+}
+
+function call(name, ...args) {
+  if (typeof wasm[name] === 'function') wasm[name](...args);
 }
 
 async function loadCangjie(pending) {
@@ -271,8 +297,8 @@ async function load() {
   wasm.kk_dealloc(ptr, compressedBytes);
   const loadMs = Math.round(performance.now() - started);
   if (rc !== 0) throw new Error(errorText() || `詞庫載入失敗（${rc}）`);
-  // The page's default is initial abbreviations on, while the engine's desktop default is off.
-  wasm.kk_set_abbreviations(1);
+  // The page's default is the upstream v1.2.1 one: initial and mixed abbreviations on.
+  setHelpers(abbreviations, fuzzy);
   const info = JSON.parse(readString(wasm.kk_info_len, wasm.kk_info));
   loaded = true;
   send({
@@ -328,7 +354,14 @@ self.onmessage = event => {
         // The reset that lands with the 混 sidecar must not restore the setting this switch just
         // changed while the sidecar was in flight.
         if (pendingReset) pendingReset.message.abbreviations = message.enabled === true;
-        wasm.kk_set_abbreviations(message.enabled ? 1 : 0);
+        abbreviations = message.enabled === true;
+        setHelpers(abbreviations, fuzzy);
+        send(snapshot('', epoch, seq));
+        return;
+      case 'pronunciation':
+        pronunciation = message.enabled === true;
+        if (pendingReset) pendingReset.message.pronunciation = pronunciation;
+        call('kk_set_pronunciation', pronunciation ? 1 : 0);
         send(snapshot('', epoch, seq));
         return;
       case 'select': {

@@ -43,6 +43,9 @@ let englishLoading = null;
 // Identifies the latest switch request, so a slow `english.json` fetch cannot apply a setting the
 // user already turned off (or that pagehide cleared).
 let englishRequest = 0;
+// The Jyutping annotation on 智慧粵語 candidates. Off by default like upstream, for this page
+// only, and never stored: it shows published readings, never what the user typed.
+let pronunciationOn = false;
 
 // The table modes' 英譯 layer. Loaded only when the switch is on; the payload is the published
 // `@E:` map, so it is safe to keep for the page's lifetime and never contains user input.
@@ -211,6 +214,7 @@ function retrySmart() {
   next.setAbbreviations(abbrevToggle.checked);
   next.setMode(mode);
   next.setEnglish(englishOn);
+  next.setPronunciation(pronunciationOn);
   if (!next.supported) {
     // No Worker can be built, so there is nothing that could finish loading. Paint the failure and
     // its retry now; the client repeats the same report on a microtask.
@@ -477,6 +481,20 @@ function smartCommit(raw) {
   pendingCommit = smart.commit(raw) ?? null;
   return pendingCommit;
 }
+// Space follows the upstream v1.2.0 default for 智慧粵語 and 混: it turns to the next candidate
+// page and does not commit. The last page wraps to the first, as upstream does. A single page has
+// nowhere to go: 混 commits its first candidate (upstream does the same), while 智慧粵語 keeps the
+// composition for Enter or a digit.
+function smartSpace() {
+  const pages = Math.ceil(smartState.candidates.length / 10);
+  if (pages > 1) {
+    state = { ...state, page: (state.page + 1) % pages };
+    render();
+    return true;
+  }
+  if (mode === 'blended') smartCommit(false);
+  return true;
+}
 function render() {
   // A hidden page stays blank; pageshow renders it again once it is visible.
   if (pageHidden) return;
@@ -624,9 +642,9 @@ function dispatch(event) {
   return true;
 }
 // Key handling for SmartCantonese. The engine owns the composition; this maps the editing keys the
-// desktop session uses (digits select, Space/Enter commit, Backspace breaks a syllable, Esc drops
-// it) and leaves paging to the same , . / PageUp PageDown (plus ArrowUp/ArrowDown) set as the
-// table modes.
+// desktop session uses (digits select, Enter commits, Space pages, Backspace breaks a syllable, Esc
+// drops it) and leaves paging to the same , . / PageUp PageDown (plus ArrowUp/ArrowDown) set as
+// the table modes.
 function dispatchSmart(event) {
   const composing = Boolean(state.composition);
   if (event.type === 'letter') { smartFeed(event.value); return true; }
@@ -667,7 +685,7 @@ function dispatchSmart(event) {
   }
   if (event.type === 'backspace') { smartBackspace(); return true; }
   if (event.type === 'escape') { smartClear(); return true; }
-  if (event.type === 'space') { smartCommit(false); return true; }
+  if (event.type === 'space') return smartSpace();
   if (event.type === 'enter') { smartCommit(mode === 'blended'); return true; }
   if (event.type === 'text') { smartFeed(event.value); return true; }
   if (event.type === 'page') {
@@ -722,7 +740,7 @@ function handleSmartKeys(event, inCode) {
   }
   if (event.key === ' ' || event.key === 'Spacebar') {
     if (!composing) return false;
-    smartCommit(false);
+    smartSpace();
     return true;
   }
   if (event.key === 'Enter') {
@@ -782,6 +800,7 @@ async function switchMode(id) {
   const engine = engineMode(id);
   $('scheme-label').hidden = !(engine && smart.supported);
   $('abbrev-label').hidden = !(engine && smart.supported);
+  $('pronunciation-label').hidden = !(id === 'smart' && smart.supported);
   $('english-label').hidden = id.startsWith('custom-');
   $('smart-retry').hidden = !(engine && Boolean(smartFailed));
   if (engine) {
@@ -893,6 +912,13 @@ const abbrevToggle = $('abbrev');
 abbrevToggle.checked = smart.abbreviations;
 abbrevToggle.addEventListener('change', () => {
   smart.setAbbreviations(abbrevToggle.checked);
+});
+// Jyutping with tone digits under each 智慧粵語 candidate, off by default like upstream's
+// `ShowCantonesePronunciation`. Session-only, like the English switch.
+const pronunciationToggle = $('pronunciation');
+pronunciationToggle.addEventListener('change', () => {
+  pronunciationOn = pronunciationToggle.checked;
+  smart.setPronunciation(pronunciationOn);
 });
 // Opt-in English translation, session-only and off by default. The Worker handles SmartCantonese
 // and 混; the table modes use the published `@E:` map.
@@ -1321,6 +1347,8 @@ function forgetPageState() {
   englishMap = null;
   englishLoading = null;
   englishToggle.checked = false;
+  pronunciationOn = false;
+  pronunciationToggle.checked = false;
   $('feedback').textContent = '';
   $('copy').textContent = '複製文字';
   $('import-cin').value = '';
@@ -1329,9 +1357,11 @@ function forgetPageState() {
   // A plain clear drops the composition but keeps the learning cache. The page is leaving, so the
   // kept Worker must drop the learned choices, the 混 composition and the English switch too.
   smart.setEnglish(false);
+  smart.setPronunciation(false);
   smart.forget();
   $('scheme-label').hidden = !(engineMode(mode) && smart.supported);
   $('abbrev-label').hidden = !(engineMode(mode) && smart.supported);
+  $('pronunciation-label').hidden = !(mode === 'smart' && smart.supported);
   $('smart-retry').hidden = !(engineMode(mode) && Boolean(smartFailed));
   render();
   // The browser stores this page as it is at this moment, so it must hold no candidate markup and
@@ -1370,6 +1400,7 @@ window.addEventListener('pageshow', () => {
   // "下載混模式碼表…" with typing gated behind a readiness the page will never see.
   if (engineMode(mode) && smart.supported) {
     smart.setEnglish(englishOn);
+    smart.setPronunciation(pronunciationOn);
     smart.setMode(mode);
   }
   showLoading();

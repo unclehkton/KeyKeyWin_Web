@@ -3,7 +3,11 @@
 //! It reads the original KLM directly (no intermediate format, no Python), keeps **every** record in
 //! the Cantonese namespaces (`@C:` `@CT:` `@CR:` `@CP:` `@CI:`) plus the Cantonese bigrams, and
 //! writes a new `KKLM2026` file with the **upstream** KLM writer (`klm::build_klm_bytes`). No
-//! pruning and no quantisation: the `f32` scores keep their exact bit pattern.
+//! pruning and no quantisation of the source: the `f32` scores keep their exact bit pattern.
+//!
+//! `--restore-ci-from <earlier.klm>` puts back the `@CI:` abbreviation groups that the earlier
+//! upstream lexicon held and the newer one has trimmed, with the earlier file's exact bytes. The
+//! site does not accept an abbreviation that stopped decoding, so the trim is undone here.
 //!
 //! `--verify` re-reads the original and the rebuilt file and proves the rebuild is a loss-free
 //! subset: the same groups in the same order, the same entries with the same score bits, and the
@@ -11,7 +15,7 @@
 //!
 //! Usage:
 //!   weblex --klm <KeyKeyLexicon.klm> --out <smartcantonese.klm> [--version <string>]
-//!          [--with-newyale-cin] [--verify]
+//!          [--with-newyale-cin] [--restore-ci-from <earlier.klm>] [--verify]
 
 use std::collections::BTreeMap;
 use std::env;
@@ -275,6 +279,9 @@ fn main() {
     let mut with_cangjie_cins = false;
     let mut cins_only = false;
     let mut english_json = None;
+    // An earlier upstream lexicon whose `@CI:` abbreviation groups are put back when the newer
+    // one has trimmed them (see `restore_trimmed_ci`).
+    let mut restore_ci_from = None;
     let mut verify = false;
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -286,19 +293,20 @@ fn main() {
             "--with-cangjie-cins" => with_cangjie_cins = true,
             "--cins-only" => cins_only = true,
             "--english-json" => english_json = args.next(),
+            "--restore-ci-from" => restore_ci_from = args.next(),
             "--verify" => verify = true,
             other => fail(&format!("unknown argument: {other}")),
         }
     }
     let (Some(klm_path), Some(out_path)) = (klm_path, out_path) else {
-        fail("usage: weblex --klm <in.klm> --out <out.klm> [--version <string>] [--with-newyale-cin] [--with-cangjie-cins] [--cins-only] [--english-json <path>] [--verify]");
+        fail("usage: weblex --klm <in.klm> --out <out.klm> [--version <string>] [--with-newyale-cin] [--with-cangjie-cins] [--cins-only] [--english-json <path>] [--restore-ci-from <old.klm>] [--verify]");
     };
 
     let original =
         fs::read(&klm_path).unwrap_or_else(|e| fail(&format!("cannot read {klm_path}: {e}")));
     let parsed = Klm::parse(&original, &klm_path).unwrap_or_else(|e| fail(&e));
 
-    let (unigrams, build_unigrams, unigram_entries, bigrams, build_bigrams) = if cins_only {
+    let (unigrams, mut build_unigrams, unigram_entries, bigrams, build_bigrams) = if cins_only {
         (Vec::new(), BTreeMap::new(), 0usize, Vec::new(), Vec::new())
     } else {
         let unigrams = parsed
@@ -343,6 +351,30 @@ fn main() {
             bigrams,
             build_bigrams,
         )
+    };
+
+    let restored_ci = match (&restore_ci_from, cins_only) {
+        (Some(path), false) => {
+            let groups = restore_trimmed_ci(path, &build_unigrams)
+                .unwrap_or_else(|e| fail(&format!("cannot restore @CI: groups: {e}")));
+            for (qstring, values) in &groups {
+                build_unigrams.insert(
+                    qstring.clone(),
+                    values
+                        .iter()
+                        .map(|(value, prob, backoff)| {
+                            (value.clone(), f32::from_bits(*prob), f32::from_bits(*backoff))
+                        })
+                        .collect(),
+                );
+            }
+            eprintln!(
+                "restored {} trimmed @CI: groups from {path}",
+                groups.len()
+            );
+            groups
+        }
+        _ => Vec::new(),
     };
 
     let mut system_cins = Vec::new();
@@ -451,7 +483,7 @@ fn main() {
             }
             eprintln!("verify: CANGJIE SIDECAR intact");
         } else {
-            match verify_subset(&parsed, &rebuilt) {
+            match verify_subset(&parsed, &rebuilt, &restored_ci) {
                 Ok(summary) => eprintln!("verify: {summary}"),
                 Err(message) => fail(&format!("verify failed: {message}")),
             }
@@ -459,31 +491,77 @@ fn main() {
     }
 }
 
-/// Proves the rebuilt lexicon is a loss-free subset of the original for the Cantonese namespaces.
-fn verify_subset(original: &Klm<'_>, rebuilt: &Klm<'_>) -> Result<String, String> {
+/// The `@CI:` groups of an earlier upstream lexicon that the newer one no longer holds, in the
+/// earlier file's order and with its exact score bits. Upstream v1.2.0 trims the low-frequency
+/// tail of the abbreviation index to shrink its installer; this build keeps every abbreviation
+/// that an earlier release could decode, because the site's rule is no accuracy pruning.
+///
+/// A trimmed key is left out when the newer lexicon holds another `@CI:` key that differs from it
+/// only in letter case. A typist cannot tell the two apart (the page feeds lowercase letters), so
+/// restoring the trimmed one would compete with the phrase upstream chose to keep.
+fn restore_trimmed_ci(
+    path: &str,
+    kept: &BTreeMap<String, Vec<(String, f32, f32)>>,
+) -> Result<Vec<(String, Vec<(String, u32, u32)>)>, String> {
+    let bytes = fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    let earlier = Klm::parse(&bytes, path)?;
+    let kept_spelling: std::collections::HashSet<String> = kept
+        .keys()
+        .filter(|qstring| qstring.starts_with("@CI:"))
+        .map(|qstring| qstring.to_ascii_lowercase())
+        .collect();
+    Ok(earlier
+        .web_unigrams()?
+        .into_iter()
+        .filter(|(qstring, _)| {
+            qstring.starts_with("@CI:")
+                && !kept.contains_key(qstring)
+                && !kept_spelling.contains(&qstring.to_ascii_lowercase())
+        })
+        .collect())
+}
+
+/// Proves the rebuilt lexicon is a loss-free subset of the original for the Cantonese namespaces,
+/// plus the restored `@CI:` groups of the earlier lexicon, each with its exact score bits.
+fn verify_subset(
+    original: &Klm<'_>,
+    rebuilt: &Klm<'_>,
+    restored: &[(String, Vec<(String, u32, u32)>)],
+) -> Result<String, String> {
     let orig_uni = original
         .web_unigrams()
         .map_err(|e| format!("original unigrams: {e}"))?;
+    let mut expected: BTreeMap<&str, &[(String, u32, u32)]> = BTreeMap::new();
+    for (qstring, values) in &orig_uni {
+        expected.insert(qstring.as_str(), values.as_slice());
+    }
+    for (qstring, values) in restored {
+        if expected.insert(qstring.as_str(), values.as_slice()).is_some() {
+            return Err(format!("{qstring:?} is restored although the source still holds it"));
+        }
+    }
     let new_uni = rebuilt
         .web_unigrams()
         .map_err(|e| format!("rebuilt unigrams: {e}"))?;
-    if orig_uni.len() != new_uni.len() {
+    if expected.len() != new_uni.len() {
         return Err(format!(
             "group count {} -> {}",
-            orig_uni.len(),
+            expected.len(),
             new_uni.len()
         ));
     }
     let mut entries = 0usize;
-    for ((orig_q, orig_values), (new_q, new_values)) in orig_uni.iter().zip(new_uni.iter()) {
-        if orig_q != new_q {
+    for ((orig_q, orig_values), (new_q, new_values)) in expected.iter().zip(new_uni.iter()) {
+        if *orig_q != new_q {
             return Err(format!("group order changed: {orig_q:?} -> {new_q:?}"));
         }
         if orig_values.len() != new_values.len() {
             return Err(format!("{orig_q:?}: entry count changed"));
         }
-        for (index, ((ov, op, ob), (nv, np, nb))) in
-            orig_values.iter().zip(new_values.iter()).enumerate()
+        for (index, ((ov, op, ob), (nv, np, nb))) in orig_values
+            .iter()
+            .zip(new_values.iter())
+            .enumerate()
         {
             if ov != nv || op != np || ob != nb {
                 return Err(format!(
@@ -513,9 +591,10 @@ fn verify_subset(original: &Klm<'_>, rebuilt: &Klm<'_>) -> Result<String, String
     }
 
     Ok(format!(
-        "BIT-EXACT SUBSET: groups={} entries={} bigrams={}",
-        orig_uni.len(),
+        "BIT-EXACT SUBSET: groups={} entries={} bigrams={} restored_ci_groups={}",
+        expected.len(),
         entries,
-        orig_bi.len()
+        orig_bi.len(),
+        restored.len()
     ))
 }

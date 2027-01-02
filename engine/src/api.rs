@@ -96,25 +96,38 @@ impl Engine {
         self.lexicon.bigram_count()
     }
 
-    /// Builds a composer using the desktop default configuration
-    /// (`SmartCantoneseConfig::default()` in upstream `engine.rs`):
-    /// `RomanizationScheme = NewYale`, `FuzzyLazySounds = false`,
-    /// `EnablePhonologicalAbbreviations = false`, `ComposingTextBufferSize = 15`,
-    /// `CandidateCursorAtEndOfTargetBlock = false`, `UseDynamicFrequency = true`,
-    /// `AllowNumericToneInput = false`.
+    /// Builds a composer with every romanisation helper off: no lazy-sound tolerance, no initial
+    /// abbreviations and no mixed abbreviations. This is the v1.1.3 baseline the reference fixture
+    /// was captured with, so a later sync can compare like for like. Buffer size, cursor and
+    /// frequency settings follow `SmartCantoneseConfig::default()` in upstream `engine.rs`.
     ///
-    /// `abbreviations` opts into the upstream experimental `@CI:` initial abbreviations. It is a
-    /// separate argument, not the default, so the desktop reference stays the baseline.
+    /// `abbreviations` opts into the upstream `@CI:` initial abbreviations.
     pub fn composer(&self, scheme: CantoneseScheme, abbreviations: bool) -> SmartCantoneseComposer {
-        let mut composer = SmartCantoneseComposer::new(
-            scheme,
-            false,               // FuzzyLazySounds default = false
-            DEFAULT_BUFFER_SIZE, // ComposingTextBufferSize default = 15
-            false,               // CandidateCursorAtEndOfTargetBlock default = false
-        );
+        self.composer_with(scheme, false, abbreviations, false)
+    }
+
+    /// Builds a composer from the three romanisation helpers the v1.2.1 desktop preferences expose:
+    /// lazy-sound tolerance, initial abbreviations and mixed abbreviations. The page sends its own
+    /// switch values, so no desktop default is assumed here.
+    pub fn composer_with(
+        &self,
+        scheme: CantoneseScheme,
+        fuzzy: bool,
+        abbreviations: bool,
+        mixed: bool,
+    ) -> SmartCantoneseComposer {
+        let mut composer = SmartCantoneseComposer::new(scheme, fuzzy, DEFAULT_BUFFER_SIZE, false);
         composer.set_phonological_abbreviations(abbreviations);
-        composer.set_frequency_and_tone_options(true, false); // UseDynamicFrequency = true, AllowNumericToneInput = false
+        composer.set_mixed_phonological_abbreviations(mixed);
+        composer.set_frequency_and_tone_options(true, false);
         composer
+    }
+
+    /// Applies the mixed-abbreviation switch to a live composer and re-decodes the current
+    /// entries, like [`Engine::set_abbreviations`].
+    pub fn set_mixed_abbreviations(&self, composer: &mut SmartCantoneseComposer, enable: bool) {
+        composer.set_mixed_phonological_abbreviations(enable);
+        composer.redecode(&self.lexicon, &self.cache);
     }
 
     /// Applies the experimental initial-abbreviation switch to a live composer and re-decodes the
@@ -192,6 +205,29 @@ impl Engine {
         text
     }
 
+    /// Space-joined Jyutping with tone digits for one candidate, from the upstream formatter
+    /// (`format_cantonese_candidate_jyutping`, the `ShowCantonesePronunciation` option). Empty for
+    /// punctuation and for text with a character that has no readable syllable, so the page shows
+    /// no partial annotation.
+    pub fn candidate_jyutping(&self, choice: &CantoneseCandidateChoice) -> String {
+        crate::cantonese::format_cantonese_candidate_jyutping(&self.lexicon, choice)
+    }
+
+    /// First canonical reading of each character of `text`, space-joined with tone digits, for the
+    /// single-character Cantonese candidates of 混 mode. Empty when any character has no `@CR:`
+    /// entry, so the page shows no partial annotation.
+    pub fn text_jyutping(&self, text: &str) -> String {
+        let mut parts: Vec<String> = Vec::new();
+        for ch in text.chars() {
+            let readings = lookup_cantonese_readings(&self.lexicon, &ch.to_string());
+            match readings.first() {
+                Some(reading) => parts.push(reading.to_string()),
+                None => return String::new(),
+            }
+        }
+        parts.join(" ")
+    }
+
     /// Canonical readings for committed text, one `character reading` pair per character, in the
     /// live scheme. The page shows this after a commit so the user can see how the character they
     /// just typed is spelled. Characters without a `@CR:` entry (ASCII, punctuation) are skipped.
@@ -238,10 +274,22 @@ impl Engine {
         }
     }
 
-    /// Convenience: type a whole query into a fresh composer and snapshot the result. Uses the
-    /// desktop default configuration, with initial abbreviations off.
+    /// Convenience: type a whole query into a fresh composer and snapshot the result, with every
+    /// romanisation helper off (the v1.1.3 baseline).
     pub fn run_query(&self, scheme: CantoneseScheme, query: &str) -> QueryOutcome {
-        let mut composer = self.composer(scheme, false);
+        self.run_query_with(scheme, query, false, false, false)
+    }
+
+    /// Types a whole query with the three romanisation helpers set to the given values.
+    pub fn run_query_with(
+        &self,
+        scheme: CantoneseScheme,
+        query: &str,
+        fuzzy: bool,
+        abbreviations: bool,
+        mixed: bool,
+    ) -> QueryOutcome {
+        let mut composer = self.composer_with(scheme, fuzzy, abbreviations, mixed);
         for ch in query.chars() {
             self.feed(&mut composer, ch);
         }

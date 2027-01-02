@@ -46,7 +46,7 @@ test('the editor, the code field and every other index.html field carry each att
   const html = await readFile(new URL('index.html', publicDir), 'utf8');
   const tags = textFields(html);
   const idOf = tag => / id="([^"]+)"/.exec(tag)?.[1];
-  assert.deepEqual(tags.map(idOf).sort(), ['abbrev', 'code', 'editor', 'english', 'import-cin']);
+  assert.deepEqual(tags.map(idOf).sort(), ['abbrev', 'code', 'editor', 'english', 'import-cin', 'pronunciation']);
 
   const attributes = ['autocomplete', 'autocorrect', 'autocapitalize', 'spellcheck', 'data-lpignore', 'data-form-type'];
   for (const tag of tags) {

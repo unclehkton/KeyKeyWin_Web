@@ -2,8 +2,10 @@
 // Builds the Phase 2 SmartCantonese web artifacts into `public/data/`.
 //
 // Inputs (none committed):
-//   data-src/KeyKeyLexicon.klm   the upstream lexicon, extracted from the portable release
-//   engine/                      the Rust crate (upstream engine + the web seams)
+//   data-src/KeyKeyLexicon.klm             the upstream lexicon, extracted from the portable release
+//   data-src/KeyKeyLexicon-1.0.38.klm       the earlier release, for the abbreviation groups that
+//                                           v1.2.0 trimmed (see `--restore-ci-from` in weblex.rs)
+//   engine/                                the Rust crate (upstream engine + the web seams)
 //
 // Outputs (committed, and counted by scripts/check-size.mjs):
 //   public/data/smartcantonese.lex           Brotli-compressed KKLM2026 web lexicon
@@ -31,13 +33,19 @@ import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 
-// The pinned upstream lexicon: the portable release `v1.0.38` build artifact.
+// The pinned upstream lexicon: the portable release `v1.2.0` build artifact. v1.2.1 ships a
+// lexicon with the same Cantonese and English records and a different version string.
 const SOURCE = join(root, 'data-src', 'KeyKeyLexicon.klm');
-const SOURCE_BYTES = 47_537_328;
-const SOURCE_SHA256 = 'bfa68b2fd5392af780c60e82c3dddc71a4b6a5f06a6d4d1090cedfc663e8d318';
+const SOURCE_BYTES = 45_260_080;
+const SOURCE_SHA256 = '72bd3453418a76918767e8fdca5e1e35124e764f10904a07bee995b1cf0c1b8d';
+// The portable release `v1.0.38` artifact. Upstream v1.2.0 trims the low-frequency tail of the
+// `@CI:` abbreviation index; the web lexicon puts those groups back with this file's exact bytes.
+const RESTORED_SOURCE = join(root, 'data-src', 'KeyKeyLexicon-1.0.38.klm');
+const RESTORED_BYTES = 47_537_328;
+const RESTORED_SHA256 = 'bfa68b2fd5392af780c60e82c3dddc71a4b6a5f06a6d4d1090cedfc663e8d318';
 
 // Stamped into the web lexicon; it also records where the data came from.
-const LEXICON_VERSION = '1.0.38-win11-2026-keykeyweb';
+const LEXICON_VERSION = '1.2.0-win11-2026-keykeyweb';
 
 const DATA_DIR = join(root, 'public', 'data');
 const LEXICON_OUT = join(DATA_DIR, 'smartcantonese.lex');
@@ -55,10 +63,24 @@ function run(command, args, options = {}) {
   return result;
 }
 
+async function checkRestoredSource() {
+  const restored = await readFile(RESTORED_SOURCE).catch(() => null);
+  if (!restored) {
+    throw new Error(
+      `缺少 ${RESTORED_SOURCE}。由上游 release v1.0.38 抽取（見 README），再重試。`,
+    );
+  }
+  if (restored.length !== RESTORED_BYTES)
+    throw new Error(`${RESTORED_SOURCE}: ${restored.length} bytes，預期 ${RESTORED_BYTES}`);
+  const digest = createHash('sha256').update(restored).digest('hex');
+  if (digest !== RESTORED_SHA256)
+    throw new Error(`${RESTORED_SOURCE}: SHA-256 ${digest} 與固定版本不符；停止建置`);
+}
+
 async function main() {
   const source = await readFile(SOURCE).catch(() => {
     throw new Error(
-      `缺少 ${SOURCE}。由上游 release v1.0.38 抽取（見 README），再重試。`,
+      `缺少 ${SOURCE}。由上游 release v1.2.0 抽取（見 README），再重試。`,
     );
   });
   if (source.length !== SOURCE_BYTES)
@@ -66,6 +88,7 @@ async function main() {
   const digest = createHash('sha256').update(source).digest('hex');
   if (digest !== SOURCE_SHA256)
     throw new Error(`${SOURCE}: SHA-256 ${digest} 與固定版本不符；停止建置`);
+  await checkRestoredSource();
 
   console.log('building the Rust crate (native + wasm32)…');
   run('cargo', ['build', '--release'], { cwd: join(root, 'engine'), stdio: 'inherit' });
@@ -81,17 +104,20 @@ async function main() {
     '--out', rawLexicon,
     '--version', LEXICON_VERSION,
     '--with-newyale-cin',
+    '--restore-ci-from', RESTORED_SOURCE,
     '--english-json', ENGLISH_OUT,
     '--verify',
   ]);
   process.stderr.write(built.stderr);
 
-  const groups = /groups=(\d+)/.exec(built.stderr);
-  const entries = /unigrams=(\d+)/.exec(built.stderr);
-  const bigrams = /bigrams=(\d+)/.exec(built.stderr);
+  const verified = /BIT-EXACT SUBSET: (.*)/.exec(built.stderr)?.[1] ?? '';
+  const groups = /groups=(\d+)/.exec(verified);
+  const entries = /entries=(\d+)/.exec(verified);
+  const bigrams = /bigrams=(\d+)/.exec(verified);
+  const restored = /restored_ci_groups=(\d+)/.exec(verified);
   const english = /wrote .*: (\d+) English words/.exec(built.stderr);
-  if (!/BIT-EXACT SUBSET/.test(built.stderr))
-    throw new Error('weblex did not confirm a bit-exact subset; refusing to publish');
+  if (!verified || !restored)
+    throw new Error('weblex did not confirm a bit-exact subset with the restored abbreviations; refusing to publish');
 
   // The 混 mode's Cangjie tables travel as a separate sidecar, fetched only when that mode is
   // selected. SmartCantonese alone keeps its low first-load weight.
@@ -138,6 +164,7 @@ async function main() {
   await writeFile(MANIFEST_OUT, `${JSON.stringify({
     version: LEXICON_VERSION,
     source: { file: 'KeyKeyLexicon.klm', bytes: source.length, sha256: digest },
+    restored_ci: { file: 'KeyKeyLexicon-1.0.38.klm', bytes: RESTORED_BYTES, sha256: RESTORED_SHA256, groups: Number(restored[1]) },
     unigram_entries: entries ? Number(entries[1]) : null,
     unigram_groups: groups ? Number(groups[1]) : null,
     bigram_entries: bigrams ? Number(bigrams[1]) : null,

@@ -228,6 +228,10 @@ export function createHarness() {
   const englishLabel = element('english-label', 'label');
   const english = element('english', 'input');
   english.checked = false;
+  const pronunciationLabel = element('pronunciation-label', 'label');
+  pronunciationLabel.hidden = true;
+  const pronunciation = element('pronunciation', 'input');
+  pronunciation.checked = false;
   const loading = element('loading', 'span');
   const smartRetry = element('smart-retry', 'button');
   smartRetry.hidden = true;
@@ -291,7 +295,7 @@ export function createHarness() {
   const harness = {
     document,
     window,
-    elements: { editor, code, candidates, reading, modes, scheme, schemeLabel, abbrev, abbrevLabel, english, englishLabel, loading, smartRetry, composed, page, previous, next, status, codeComposition: composition, copy, clear, feedback, importCin, importStatus, count },
+    elements: { editor, code, candidates, reading, modes, scheme, schemeLabel, abbrev, abbrevLabel, english, englishLabel, pronunciation, pronunciationLabel, loading, smartRetry, composed, page, previous, next, status, codeComposition: composition, copy, clear, feedback, importCin, importStatus, count },
     worker: null,
     async load() {
       globalThis.document = document;

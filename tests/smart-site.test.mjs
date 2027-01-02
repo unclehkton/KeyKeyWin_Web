@@ -151,10 +151,13 @@ test('the shipped smart artifacts are present, single-file and inside the budget
   for (const [name, size] of [['lexicon', lexicon.length], ['wasm', wasm.length]])
     assert.ok(size < 25 * 1024 * 1024, `${name} exceeds the 25 MiB per-file limit`);
   assert.ok(lexicon.length < 6 * 1024 * 1024, 'the lexicon download must stay in the low single-digit MB');
-  assert.equal(manifest.source.sha256, 'bfa68b2fd5392af780c60e82c3dddc71a4b6a5f06a6d4d1090cedfc663e8d318');
-  assert.equal(manifest.version, '1.0.38-win11-2026-keykeyweb');
-  assert.equal(manifest.unigram_entries, 466533);
-  assert.equal(manifest.bigram_entries, 11106);
-  assert.equal(manifest.english.words, 2004);
+  assert.equal(manifest.source.sha256, '72bd3453418a76918767e8fdca5e1e35124e764f10904a07bee995b1cf0c1b8d');
+  assert.equal(manifest.version, '1.2.0-win11-2026-keykeyweb');
+  assert.equal(manifest.unigram_entries, 451870);
+  assert.equal(manifest.bigram_entries, 31166);
+  // The restored `@CI:` groups come from the v1.0.38 artifact and are counted in the totals above.
+  assert.equal(manifest.restored_ci.sha256, 'bfa68b2fd5392af780c60e82c3dddc71a4b6a5f06a6d4d1090cedfc663e8d318');
+  assert.equal(manifest.restored_ci.groups, 20972);
+  assert.equal(manifest.english.words, 18281);
   assert.deepEqual(manifest.cangjie.tables.map(table => table.id), ['Generic-cj-cin', 'Generic-cj5-hk-cin']);
 });

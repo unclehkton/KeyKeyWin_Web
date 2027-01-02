@@ -13,16 +13,16 @@ const read = name => readFile(new URL(`../public/${name}`, import.meta.url), 'ut
 test('the upstream release is pinned in one constant', () => {
   assert.deepEqual({ ...UPSTREAM }, {
     name: 'KeyKeyWin',
-    version: 'v1.1.3',
-    released: '2026-12-30',
-    commit: 'd83420c',
-    fullCommit: 'd83420cecfd311a9c37d25d1de03665013eae2b3',
+    version: 'v1.2.1',
+    released: '2027-01-01',
+    commit: 'ed8f796',
+    fullCommit: 'ed8f796936f5c8e056307372b11a5f37896f2f06',
     url: 'https://github.com/keithligh/KeyKeyWin',
     license: 'MIT',
     author: 'Keith Li',
   });
   const reference = upstreamReference();
-  assert.equal(reference, 'KeyKeyWin v1.1.3（2026-12-30 release，commit d83420c）');
+  assert.equal(reference, 'KeyKeyWin v1.2.1（2027-01-01 release，commit ed8f796）');
   for (const part of [UPSTREAM.version, UPSTREAM.released, UPSTREAM.commit])
     assert.ok(reference.includes(part), `reference is missing ${part}`);
 });
@@ -54,7 +54,7 @@ test('the pages and README publish the pinned upstream release', async () => {
     assert.match(html, /data-upstream-link/);
     assert.match(html, /href="https:\/\/github\.com\/keithligh\/KeyKeyWin"/);
     // The date has no second copy in the markup; the constant supplies it at render time.
-    assert.doesNotMatch(html, /2026-12-24|2026-12-26|2026-12-30/);
+    assert.doesNotMatch(html, /2026-12-24|2026-12-26|2026-12-30|2027-01-01/);
   }
   assert.match(index, /本網站參照 <span data-upstream-reference>/);
   assert.match(attribution, /本專案參照 <a [^>]*data-upstream-link>KeyKeyWin<\/a> <span data-upstream-reference>/);
